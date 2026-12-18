@@ -63,7 +63,7 @@ struct MenuContentView: View {
         guard let latest = store.providers.compactMap(\.lastChecked).max() else {
             return "Not checked yet"
         }
-        return "Updated \(Fmt.clockTime(latest))"
+        return "Updated \(Fmt.dateTime(latest))"
     }
 }
 

@@ -7,6 +7,37 @@ enum Fmt {
         formatter.dateFormat = "HH:mm"
         return formatter
     }()
+    /// "5:30 PM" — 12-hour, locale-stable.
+    private static let time12: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "h:mm a"
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        return formatter
+    }()
+    /// "Dec 2026"
+    private static let monthYear: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "MMM yyyy"
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        return formatter
+    }()
+
+    /// "5:30 PM 18th Dec 2026"
+    static func dateTime(_ date: Date) -> String {
+        let day = Calendar.current.component(.day, from: date)
+        let suffix: String
+        switch day {
+        case 11...13: suffix = "th"
+        default:
+            switch day % 10 {
+            case 1: suffix = "st"
+            case 2: suffix = "nd"
+            case 3: suffix = "rd"
+            default: suffix = "th"
+            }
+        }
+        return "\(time12.string(from: date)) \(day)\(suffix) \(monthYear.string(from: date))"
+    }
     private static let day: DateFormatter = {
         let formatter = DateFormatter()
         formatter.setLocalizedDateFormatFromTemplate("dMMM")
