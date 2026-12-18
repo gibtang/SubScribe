@@ -43,7 +43,7 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 <dict>
   <key>CFBundleName</key><string>Usager</string>
   <key>CFBundleDisplayName</key><string>Usager</string>
-  <key>CFBundleIdentifier</key><string>com.gibtang.usager</string>
+  <key>CFBundleIdentifier</key><string>com.azukisoft.usager</string>
   <key>CFBundleExecutable</key><string>Usager</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>0.1.0</string>
@@ -55,8 +55,26 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 </plist>
 PLIST
 
-echo -e "${BLUE}📊 [3/4] Ad-hoc signing…${NC}"
-codesign --force --sign - "$APP"
+echo -e "${BLUE}📊 [3/4] Signing…${NC}"
+# Developer ID when the certificate is installed; ad-hoc for local dev.
+IDENTITY=$(security find-identity -v -p codesigning 2>/dev/null | grep "Developer ID Application" | head -1 | sed -n 's/.*"\(.*\)".*/\1/p')
+NOTARY_PROFILE=usager-notary
+if [ -n "$IDENTITY" ]; then
+  echo -e "${BLUE}🔒 Developer ID: $IDENTITY${NC}"
+  codesign --force --deep --options runtime --timestamp --sign "$IDENTITY" "$APP"
+  if xcrun notarytool history --keychain-profile "$NOTARY_PROFILE" >/dev/null 2>&1; then
+    echo -e "${BLUE}📮 Notarizing…${NC}"
+    ditto -c -k --keepParent "$APP" build/Usager-notarize.zip
+    xcrun notarytool submit build/Usager-notarize.zip --keychain-profile "$NOTARY_PROFILE" --wait
+    xcrun stapler staple "$APP"
+    rm -f build/Usager-notarize.zip
+  else
+    echo -e "${BLUE}ℹ️ notarytool profile '$NOTARY_PROFILE' not found — signed but not notarized${NC}"
+  fi
+else
+  echo -e "${BLUE}ℹ️ no Developer ID certificate — ad-hoc signing (local dev build)${NC}"
+  codesign --force --sign - "$APP"
+fi
 
 if [ "$INSTALL" = true ]; then
   echo -e "${BLUE}📊 [4/4] Installing to /Applications…${NC}"
