@@ -12,6 +12,7 @@ let package = Package(
             resources: [
                 .copy("Resources/claude.svg"),
                 .copy("Resources/openai.svg"),
+                .copy("Resources/zai.svg"),
             ]
         ),
         .executableTarget(name: "usager-probe", dependencies: ["UsagerCore"]),
