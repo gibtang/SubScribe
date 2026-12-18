@@ -76,30 +76,45 @@ struct ProviderRow: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(provider.name)
                     .font(.system(size: 13, weight: .semibold))
+                    .help(provider.name)
                 switch provider.status {
                 case .signedOut:
-                    Text("Not signed in — open \(cliHint) to log in")
+                    let line = "Not signed in — open \(cliHint) to log in"
+                    Text(line)
                         .font(.system(size: 12))
                         .foregroundStyle(.secondary)
+                        .lineLimit(3)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .help(line)
                 case .failed(let message) where provider.windows.isEmpty:
                     Text(message)
                         .font(.system(size: 12))
                         .foregroundStyle(.secondary)
+                        .lineLimit(4)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .help(message)
                 default:
                     ForEach(provider.windows) { window in
-                        Text(Fmt.windowLine(window))
+                        let line = Fmt.windowLine(window)
+                        Text(line)
                             .font(.system(size: 12))
                             .foregroundStyle(provider.status == .stale ? Color.secondary : Color.primary)
+                            .lineLimit(2)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .help(line)
                     }
                     if provider.windows.isEmpty {
                         Text("Checking…")
                             .font(.system(size: 12))
                             .foregroundStyle(.secondary)
+                            .help("Waiting for the first usage check")
                     }
                     if provider.status == .stale {
-                        Text("stale · checked \(provider.lastChecked.map { Fmt.clockTime($0) } ?? "never")")
+                        let line = "stale · checked \(provider.lastChecked.map { Fmt.clockTime($0) } ?? "never")"
+                        Text(line)
                             .font(.caption2)
                             .foregroundStyle(.secondary)
+                            .help(line)
                     }
                 }
             }
