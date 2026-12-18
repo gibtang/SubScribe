@@ -25,14 +25,46 @@ func say(_ text: String) {
     try? process.run()
 }
 
-let providers: [(String, any ProviderSource)] = [
+let args = Set(CommandLine.arguments.dropFirst())
+
+if args.contains("codex-accounts") {
+    let snapshots = CodexAccountStore.list()
+    if snapshots.isEmpty {
+        print("no stored GPT accounts — use 'codex-capture' while the CLI is signed in")
+    }
+    for snap in snapshots {
+        print("\(snap.accountID.prefix(12))… · \(snap.label) · live=\(CodexAccountStore.isLiveAccount(snap.accountID))")
+    }
+    exit(0)
+}
+if args.contains("codex-capture") {
+    if let snap = CodexAccountStore.capture() {
+        print("✓ captured \(snap.label)")
+    } else {
+        print("✗ nothing to capture — Codex CLI not signed in")
+        exit(1)
+    }
+    exit(0)
+}
+
+var providers: [(String, any ProviderSource)] = [
     ("claude", ClaudeUsageSource()),
     ("codex", CodexUsageSource()),
     ("zai", ZaiUsageSource()),
     ("openrouter", OpenRouterUsageSource()),
     ("dataforseo", DataForSEOUsageSource()),
 ]
-let args = Set(CommandLine.arguments.dropFirst())
+for base in ["openrouter", "dataforseo"] {
+    for instance in APIKeyStore.instances(of: base) {
+        let source = base == "openrouter"
+            ? OpenRouterUsageSource(instance: instance) as any ProviderSource
+            : DataForSEOUsageSource(instance: instance) as any ProviderSource
+        providers.append(("\(base).\(instance)", source))
+    }
+}
+for snapshot in CodexAccountStore.list() {
+    providers.append(("codex.\(snapshot.accountID)", CodexSnapshotUsageSource(snapshot: snapshot)))
+}
 if args.contains("shape") {
     // Structure-only dump of a Keychain item; never prints values.
     let service = CommandLine.arguments.dropFirst().filter { $0 != "shape" }.joined(separator: " ")

@@ -117,8 +117,18 @@ struct ProviderSettingsRow: View {
     @ViewBuilder
     private var editor: some View {
         VStack(alignment: .leading, spacing: 10) {
-            if let spec = ProviderRow.keySetupSpecs[provider.id] {
-                KeySetupView(provider: provider, store: store, spec: spec)
+            if let spec = ProviderRow.keySetupSpecs[ProviderRow.baseID(provider.id)] {
+                KeySetupView(provider: provider, store: store, spec: spec, instance: ProviderRow.instanceName(provider.id))
+                if provider.id == ProviderRow.baseID(provider.id) {
+                    InstanceManagerView(baseID: provider.id, store: store)
+                } else {
+                    RemoveInstanceButton(store: store, providerID: provider.id, base: ProviderRow.baseID(provider.id))
+                }
+            } else if provider.id == "codex" {
+                statusText
+                CodexAccountCaptureView(store: store)
+            } else if provider.id.hasPrefix("codex.") {
+                StoredCodexAccountView(store: store, providerID: provider.id)
             } else {
                 statusText
             }
@@ -193,6 +203,115 @@ struct ProviderSettingsRow: View {
             Text("Read automatically from this Mac's saved sign-in.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
+        }
+    }
+
+    private struct RemoveInstanceButton: View {
+        @ObservedObject var store: UsageStore
+        let providerID: String
+        let base: String
+
+        var body: some View {
+            Button("Remove this account") {
+                APIKeyStore.removeInstance(base, ProviderRow.instanceName(providerID))
+                store.resync()
+            }
+            .buttonStyle(.borderless)
+            .font(.caption)
+            .foregroundStyle(.red)
+        }
+    }
+
+    /// "+ Add account" for paste-key providers: named instances (company,
+    /// personal, …), each with its own validated key.
+    private struct InstanceManagerView: View {
+        let baseID: String
+        @ObservedObject var store: UsageStore
+        @State private var newName = ""
+        @FocusState private var focused: Bool
+
+        var body: some View {
+            VStack(alignment: .leading, spacing: 6) {
+                let instances = APIKeyStore.instances(of: baseID)
+                if !instances.isEmpty {
+                    Text("Accounts: \(instances.map { $0.capitalized }.joined(separator: " · "))")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                HStack(spacing: 6) {
+                    TextField("account name (e.g. company)", text: $newName)
+                        .textFieldStyle(.roundedBorder)
+                        .font(.caption)
+                        .focused($focused)
+                        .onSubmit(add)
+                    Button("Add Account", action: add)
+                        .buttonStyle(.borderless)
+                        .font(.caption)
+                        .disabled(newName.trimmingCharacters(in: .whitespaces).isEmpty)
+                }
+            }
+        }
+
+        private func add() {
+            let name = newName.trimmingCharacters(in: .whitespacesAndNewlines)
+                .lowercased().replacingOccurrences(of: " ", with: "-")
+            guard !name.isEmpty, name != "default" else { return }
+            APIKeyStore.addInstance(baseID, name)
+            newName = ""
+            store.resync()
+        }
+    }
+
+    /// Captures the CLI's current GPT sign-in so it keeps tracking after the
+    /// CLI switches to another account.
+    private struct CodexAccountCaptureView: View {
+        @ObservedObject var store: UsageStore
+        @State private var captured: String?
+
+        var body: some View {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Multiple GPT accounts?")
+                    .font(.subheadline.weight(.medium))
+                Text("Capture the account Codex CLI is signed in with; SubScribe keeps tracking it after you sign the CLI into your other account.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Button("Capture Current Sign-in") {
+                    if let snap = CodexAccountStore.capture() {
+                        captured = snap.label
+                        store.resync()
+                    }
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                if let captured {
+                    Text("Captured \(captured)")
+                        .font(.caption)
+                        .foregroundStyle(.green)
+                }
+            }
+        }
+    }
+
+    private struct StoredCodexAccountView: View {
+        @ObservedObject var store: UsageStore
+        let providerID: String
+
+        var body: some View {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Stored GPT account — tracked from its own Keychain copy; tokens renewed here, never touching the CLI's auth.json.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Button("Remove") {
+                    let accountID = String(providerID.dropFirst("codex.".count))
+                    CodexAccountStore.remove(accountID)
+                    store.resync()
+                }
+                .buttonStyle(.borderless)
+                .font(.caption)
+                .foregroundStyle(.red)
+            }
         }
     }
 

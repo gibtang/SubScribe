@@ -43,6 +43,11 @@ final class UsageStore: ObservableObject {
         providers.filter { isEnabled($0.id) || ($0.id.hasPrefix("claude.") && isEnabled("claude")) }
     }
 
+    /// Re-runs provider discovery (new accounts, snapshots, instances).
+    func resync() {
+        syncProviderList()
+    }
+
     /// "N providers · N enabled · N active"
     var providerSummary: String {
         let on = providers.filter { isEnabled($0.id) }.count
@@ -60,6 +65,19 @@ final class UsageStore: ObservableObject {
         let extras = Discovery.claudeServices().filter { $0 != Discovery.claudeService }
         for (index, service) in extras.enumerated() {
             list.append(ClaudeUsageSource(service: service, displayName: "Claude \(index + 2)"))
+        }
+        // Named paste-key accounts (e.g. OpenRouter company + personal).
+        for base in ["openrouter", "dataforseo"] {
+            for instance in APIKeyStore.instances(of: base) {
+                let source = base == "openrouter"
+                    ? OpenRouterUsageSource(instance: instance) as any ProviderSource
+                    : DataForSEOUsageSource(instance: instance) as any ProviderSource
+                list.append(source)
+            }
+        }
+        // Stored GPT accounts (captured CLI sign-ins).
+        for snapshot in CodexAccountStore.list() {
+            list.append(CodexSnapshotUsageSource(snapshot: snapshot))
         }
         var map: [String: any ProviderSource] = [:]
         for source in list { map[source.id] = source }

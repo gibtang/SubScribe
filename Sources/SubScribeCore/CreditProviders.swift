@@ -4,33 +4,65 @@ import Security
 /// Paste-a-key storage for providers that have no local sign-in to borrow
 /// (OpenRouter, DataForSEO, …). Items are created by SubScribe itself.
 public enum APIKeyStore {
-    private static func service(_ providerID: String) -> String {
-        "SubScribe-key-\(providerID)"
+    /// Named accounts for one provider ("company", "personal"); the unnamed
+    /// one keeps its pre-instance service so existing keys survive.
+    private static func service(_ providerID: String, _ instance: String) -> String {
+        instance == "default"
+            ? "SubScribe-key-\(providerID)"
+            : "SubScribe-key-\(providerID)@\(instance)"
     }
 
-    public static func load(_ providerID: String) -> String? {
-        guard let data = try? Keychain.read(service: service(providerID)),
+    public static func load(_ providerID: String, instance: String = "default") -> String? {
+        guard let data = try? Keychain.read(service: service(providerID, instance)),
               let key = String(data: data, encoding: .utf8), !key.isEmpty
         else { return nil }
         return key
     }
 
-    public static func save(_ providerID: String, _ key: String) {
-        _ = Keychain.write(service: service(providerID), data: Data(key.utf8))
+    public static func save(_ providerID: String, instance: String = "default", _ key: String) {
+        _ = Keychain.write(service: service(providerID, instance), data: Data(key.utf8))
     }
 
-    public static func exists(_ providerID: String) -> Bool {
-        Keychain.exists(service: service(providerID))
+    public static func exists(_ providerID: String, instance: String = "default") -> Bool {
+        Keychain.exists(service: service(providerID, instance))
+    }
+
+    // MARK: - Instance registry
+
+    private static func registryKey(_ providerID: String) -> String {
+        "subscribe.keyinstances.\(providerID)"
+    }
+
+    public static func instances(of providerID: String) -> [String] {
+        UserDefaults.standard.stringArray(forKey: registryKey(providerID)) ?? []
+    }
+
+    public static func addInstance(_ providerID: String, _ name: String) {
+        var list = instances(of: providerID)
+        guard !list.contains(name) else { return }
+        list.append(name)
+        UserDefaults.standard.set(list, forKey: registryKey(providerID))
+    }
+
+    public static func removeInstance(_ providerID: String, _ name: String) {
+        var list = instances(of: providerID)
+        list.removeAll { $0 == name }
+        UserDefaults.standard.set(list, forKey: registryKey(providerID))
     }
 }
 
 /// OpenRouter credits: pay-as-you-go balance with an optional auto-recharge
 /// total. Key pasted by the user (sk-or-v1-…), stored via APIKeyStore.
 public actor OpenRouterUsageSource: ProviderSource {
-    public let id = "openrouter"
-    public let name = "OpenRouter"
+    public let id: String
+    public let name: String
+    private let instance: String
 
-    public init() {}
+    public init(instance: String = "default") {
+        self.instance = instance
+        id = instance == "default" ? "openrouter" : "openrouter.\(instance)"
+        name = instance == "default" ? "OpenRouter" : "OpenRouter · \(instance.capitalized)"
+    }
 
     public func fetch() async throws -> [WindowSnapshot] {
         // Credit provider: no time windows exist; see fetchCredits().
@@ -39,7 +71,7 @@ public actor OpenRouterUsageSource: ProviderSource {
 
     /// `key` override lets the setup flow validate a candidate before storing.
     public func fetchCredits(key override: String? = nil) async throws -> CreditBalance? {
-        let key = override ?? APIKeyStore.load(id)
+        let key = override ?? APIKeyStore.load("openrouter", instance: instance)
         guard let key, !key.isEmpty else { throw ProviderError.signedOut }
         let resp = try await SimpleHTTP.request(
             method: "GET",
@@ -68,10 +100,15 @@ public actor OpenRouterUsageSource: ProviderSource {
 /// DataForSEO funds: prepaid balance for API tasks. Credential is
 /// "login:password" (Basic auth), pasted by the user, stored via APIKeyStore.
 public actor DataForSEOUsageSource: ProviderSource {
-    public let id = "dataforseo"
-    public let name = "DataForSEO"
+    public let id: String
+    public let name: String
+    private let instance: String
 
-    public init() {}
+    public init(instance: String = "default") {
+        self.instance = instance
+        id = instance == "default" ? "dataforseo" : "dataforseo.\(instance)"
+        name = instance == "default" ? "DataForSEO" : "DataForSEO · \(instance.capitalized)"
+    }
 
     public func fetch() async throws -> [WindowSnapshot] {
         throw ProviderError.signedOut
@@ -79,7 +116,7 @@ public actor DataForSEOUsageSource: ProviderSource {
 
     /// `key` override ("login:password") validates a candidate before storing.
     public func fetchCredits(key override: String? = nil) async throws -> CreditBalance? {
-        let credential = override ?? APIKeyStore.load(id)
+        let credential = override ?? APIKeyStore.load("dataforseo", instance: instance)
         guard let credential, !credential.isEmpty else { throw ProviderError.signedOut }
         // Basic auth over "login:password" as pasted.
         let basic = Data(credential.utf8).base64EncodedString()

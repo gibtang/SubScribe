@@ -5,10 +5,10 @@ public actor CodexUsageSource: ProviderSource {
     public let id = "codex"
     public let name = "Codex"
 
-    private let usageURL = URL(string: "https://chatgpt.com/backend-api/wham/usage")!
-    private let tokenURL = URL(string: "https://auth.openai.com/oauth/token")!
+    private static let usageURL = URL(string: "https://chatgpt.com/backend-api/wham/usage")!
+    private static let tokenURL = URL(string: "https://auth.openai.com/oauth/token")!
     /// Codex CLI's public OAuth client id (public identifier, not a secret).
-    private let clientID = "app_EMoamEEZ73f0CkXaXp7hrann"
+    private static let clientID = "app_EMoamEEZ73f0CkXaXp7hrann"
 
     public init() {}
 
@@ -26,10 +26,11 @@ public actor CodexUsageSource: ProviderSource {
 
     public func fetch() async throws -> [WindowSnapshot] {
         guard let auth = CodexAuth.load() else { throw ProviderError.signedOut }
-        var resp = try await requestUsage(auth)
+        var resp = try await Self.requestUsage(auth)
         if resp.status == 401 {
-            if let refreshed = try? await refresh(from: auth) {
-                resp = try await requestUsage(refreshed)
+            if let refreshed = try? await Self.refreshTokens(auth) {
+                refreshed.persist(access: refreshed.accessToken, refresh: refreshed.refreshToken, idToken: refreshed.idToken)
+                resp = try await Self.requestUsage(refreshed)
             }
         }
         guard resp.status == 200 else {
@@ -41,7 +42,7 @@ public actor CodexUsageSource: ProviderSource {
         return try Self.parseUsage(resp.data, fetchedAt: Date())
     }
 
-    private func requestUsage(_ auth: CodexAuth) async throws -> HTTPResponse {
+    static func requestUsage(_ auth: CodexAuth) async throws -> HTTPResponse {
         var headers: [String: String] = [
             "Authorization": "Bearer \(auth.accessToken)",
             "Accept": "application/json",
@@ -50,19 +51,20 @@ public actor CodexUsageSource: ProviderSource {
         if let accountID = auth.accountID {
             headers["chatgpt-account-id"] = accountID
         }
-        return try await SimpleHTTP.request(method: "GET", url: usageURL, headers: headers)
+        return try await SimpleHTTP.request(method: "GET", url: Self.usageURL, headers: headers)
     }
 
     /// OpenAI's refresh endpoint takes a JSON body (not form-encoded) and returns
-    /// no expires_in — the CLI re-reads auth.json, so persist the rotation.
-    private func refresh(from auth: CodexAuth) async throws -> CodexAuth {
+    /// no expires_in. Rotation is persisted by the caller (live: auth.json;
+    /// snapshots: their own Keychain item).
+    static func refreshTokens(_ auth: CodexAuth) async throws -> CodexAuth {
         guard let refreshToken = auth.refreshToken else { throw ProviderError.signedOut }
         let body = try JSONSerialization.data(withJSONObject: [
-            "client_id": clientID,
+            "client_id": Self.clientID,
             "grant_type": "refresh_token",
             "refresh_token": refreshToken,
         ])
-        let resp = try await SimpleHTTP.request(method: "POST", url: tokenURL, headers: [
+        let resp = try await SimpleHTTP.request(method: "POST", url: Self.tokenURL, headers: [
             "Content-Type": "application/json",
             "Accept": "application/json",
         ], body: body)
@@ -74,7 +76,6 @@ public actor CodexUsageSource: ProviderSource {
         }
         let newRefresh = obj["refresh_token"] as? String ?? refreshToken
         let newID = obj["id_token"] as? String ?? auth.idToken
-        auth.persist(access: access, refresh: newRefresh, idToken: newID)
         return CodexAuth(
             accessToken: access,
             accountID: auth.accountID,

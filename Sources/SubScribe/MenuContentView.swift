@@ -172,8 +172,8 @@ struct ProviderRow: View {
                 }
                 switch provider.status {
                 case .signedOut:
-                    if let keySpec = Self.keySetupSpecs[provider.id] {
-                        KeySetupView(provider: provider, store: store, spec: keySpec)
+                    if let keySpec = Self.keySetupSpecs[Self.baseID(provider.id)] {
+                        KeySetupView(provider: provider, store: store, spec: keySpec, instance: Self.instanceName(provider.id))
                     } else {
                         statusText("Not signed in — open \(cliHint) to log in")
                         if provider.id == "claude" {
@@ -254,6 +254,19 @@ struct KeySetupSpec {
     let hint: String
 }
 
+extension ProviderRow {
+    /// "openrouter.company" -> "openrouter"; "codex" -> "codex".
+    static func baseID(_ id: String) -> String {
+        String(id.split(separator: ".").first ?? Substring(id))
+    }
+
+    /// "openrouter.company" -> "company"; plain ids -> "default".
+    static func instanceName(_ id: String) -> String {
+        let parts = id.split(separator: ".", maxSplits: 1)
+        return parts.count > 1 ? String(parts[1]) : "default"
+    }
+}
+
 /// Opt-in browser sign-in for Claude, with full disclosure before enabling:
 /// what is read, from where, and the one-time macOS prompts it triggers.
 struct BrowserFallbackSection: View {
@@ -318,6 +331,7 @@ struct KeySetupView: View {
     let provider: ProviderState
     let store: UsageStore
     let spec: KeySetupSpec
+    var instance: String = "default"
     @State private var keyText = ""
     @State private var reveal = false
     @State private var isValidating = false
@@ -352,8 +366,9 @@ struct KeySetupView: View {
                         // store keys the API accepts, so a typo can't clobber a
                         // working one.
                         do {
-                            try await Self.validate(provider.id, key: trimmed)
-                            Self.persist(provider.id, key: trimmed)
+                            let base = ProviderRow.baseID(provider.id)
+                            try await Self.validate(base, key: trimmed)
+                            Self.persist(base, instance: instance, key: trimmed)
                             keyText = ""
                             await store.refresh(id: provider.id)
                         } catch let error as ProviderError {
@@ -392,11 +407,11 @@ struct KeySetupView: View {
         }
     }
 
-    static func persist(_ providerID: String, key: String) {
+    static func persist(_ providerID: String, instance: String, key: String) {
         if providerID == "zai" {
             ZaiKeyStore.save(key)
         } else {
-            APIKeyStore.save(providerID, key)
+            APIKeyStore.save(providerID, instance: instance, key)
         }
     }
 }
