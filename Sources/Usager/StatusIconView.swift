@@ -17,11 +17,22 @@ struct StatusIconView: View {
 }
 
 enum StatusIconRenderer {
-    /// Amber at 60% used, red at 85%.
+    /// Continuous gradient: green (barely used) → yellow (half) → red (all used).
+    /// Feeds the ring arcs and the menu bar icon so both shift in lockstep.
     static func color(for utilization: Double) -> Color {
-        if utilization >= 85 { return .red }
-        if utilization >= 60 { return .orange }
-        return .green
+        let u = min(max(utilization, 0), 100) / 100
+        // Apple system palette anchors: green #34C759, yellow #FFD60A, red #FF3B30.
+        let green = SIMD3<Float>(0.204, 0.780, 0.349)
+        let yellow = SIMD3<Float>(1.0, 0.839, 0.039)
+        let red = SIMD3<Float>(1.0, 0.231, 0.188)
+        let from: SIMD3<Float>, to: SIMD3<Float>, t: Float
+        if u <= 0.5 {
+            (from, to, t) = (green, yellow, Float(u * 2))
+        } else {
+            (from, to, t) = (yellow, red, Float((u - 0.5) * 2))
+        }
+        let mixed = from + (to - from) * t
+        return Color(red: Double(mixed.x), green: Double(mixed.y), blue: Double(mixed.z))
     }
 
     @MainActor
