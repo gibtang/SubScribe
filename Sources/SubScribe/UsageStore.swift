@@ -17,6 +17,39 @@ final class UsageStore: ObservableObject {
         syncProviderList()
     }
 
+    // MARK: - Enabled providers (dropdown shows only these)
+
+    private static let enabledKey = "subscribe.enabledProviders"
+
+    func isEnabled(_ id: String) -> Bool {
+        guard let saved = defaults.stringArray(forKey: Self.enabledKey) else { return true }
+        return saved.contains(id)
+    }
+
+    func setEnabled(_ id: String, _ on: Bool) {
+        var saved = defaults.stringArray(forKey: Self.enabledKey) ?? providers.map(\.id)
+        if on {
+            if !saved.contains(id) { saved.append(id) }
+        } else {
+            saved.removeAll { $0 == id }
+        }
+        defaults.set(saved, forKey: Self.enabledKey)
+        if on { Task { await refresh(id: id) } }
+    }
+
+    /// The dropdown rows: enabled providers (multi-account Claude extras
+    /// follow their base id so they never orphan).
+    var enabledProviders: [ProviderState] {
+        providers.filter { isEnabled($0.id) || ($0.id.hasPrefix("claude.") && isEnabled("claude")) }
+    }
+
+    /// "N providers · N enabled · N active"
+    var providerSummary: String {
+        let on = providers.filter { isEnabled($0.id) }.count
+        let ready = providers.filter { !$0.windows.isEmpty || $0.credits != nil }.count
+        return "\(providers.count) providers · \(on) enabled · \(ready) active"
+    }
+
     /// Rebuilds the provider list: base providers plus any additional Claude
     /// sign-ins discovered in the Keychain (prompt-free). Keeps existing state.
     private func syncProviderList() {

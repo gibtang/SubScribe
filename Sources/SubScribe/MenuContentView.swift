@@ -5,6 +5,7 @@ import SubScribeCore
 struct MenuContentView: View {
     @ObservedObject var store: UsageStore
     @ObservedObject var licensing: LicensingService
+    @Environment(\.openWindow) private var openWindow
     @State private var launchOn = LaunchAtLogin.isEnabled
     @State private var launchError: String?
     @AppStorage("subscribe.welcome.dismissed") private var welcomeDismissed = false
@@ -41,7 +42,7 @@ struct MenuContentView: View {
                 welcomeCard
                 Divider().padding(.leading, 76)
             }
-            ForEach(store.providers) { provider in
+            ForEach(store.enabledProviders) { provider in
                 ProviderRow(provider: provider, store: store)
             }
             Divider()
@@ -72,6 +73,10 @@ struct MenuContentView: View {
                     .foregroundStyle(.secondary)
                     .monospacedDigit()
                 Spacer()
+                Button("Manage Providers…") {
+                    openWindow(id: "providers")
+                }
+                .buttonStyle(.borderless)
                 Button("Refresh") {
                     Task { await store.refresh() }
                 }
