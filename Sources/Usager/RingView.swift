@@ -46,11 +46,11 @@ struct RingView: View {
                     .interpolation(.high)
                     .renderingMode(.template)
                     .foregroundStyle(Color.primary)
-                    .frame(width: 15, height: 15)
+                    .frame(width: 22.5, height: 22.5)
             } else {
                 Canvas { context, size in
                     let center = CGPoint(x: size.width / 2, y: size.height / 2)
-                    ProviderLogo.forID(provider.id).draw(in: context, center: center, size: 16, color: .primary)
+                    ProviderLogo.forID(provider.id).draw(in: context, center: center, size: 24, color: .primary)
                 }
             }
         }
