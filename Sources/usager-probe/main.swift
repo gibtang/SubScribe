@@ -77,6 +77,14 @@ if args.contains("unified-test") {
     print(await ClaudeDiagnostics.unifiedHeaderTest())
     exit(0)
 }
+if args.contains("discover") {
+    // Prompt-free scan of which tools are signed in on this Mac.
+    for finding in Discovery.scan() {
+        print("\(finding.id): \(finding.present ? "✓ found" : "✗ missing") (\(finding.hint))")
+    }
+    print("claude keychain items: \(Discovery.claudeServices())")
+    exit(0)
+}
 let selected = providers.filter { args.isEmpty || args.contains($0.0) }
 
 let started = Date()
@@ -90,6 +98,9 @@ for (_, source) in selected {
         let windows = try await source.fetch()
         let ms = Int(Date().timeIntervalSince(t0) * 1000)
         print("\(green)✓ \(source.name)\(reset) \(dim)(\(ms)ms)\(reset)")
+        if let label = await source.accountIdentity()?.label {
+            print("   account: \(label)")
+        }
         let ordered = windows.sorted { ($0.kind == .session ? 0 : 1) < ($1.kind == .session ? 0 : 1) }
         for window in ordered {
             let resetText = window.resetsAt.map {

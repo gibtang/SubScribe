@@ -48,13 +48,38 @@ public struct ProviderState: Identifiable, Sendable, Equatable {
     public var windows: [WindowSnapshot]
     public var status: ProviderStatus
     public var lastChecked: Date?
+    /// Email + plan from the provider's own tokens, when it carries them.
+    public var account: AccountIdentity?
 
-    public init(id: String, name: String, windows: [WindowSnapshot] = [], status: ProviderStatus = .checking, lastChecked: Date? = nil) {
+    public init(id: String, name: String, windows: [WindowSnapshot] = [], status: ProviderStatus = .checking, lastChecked: Date? = nil, account: AccountIdentity? = nil) {
         self.id = id
         self.name = name
         self.windows = windows
         self.status = status
         self.lastChecked = lastChecked
+        self.account = account
+    }
+}
+
+/// Who is signed in, read from the provider's own token claims (JWT id_token,
+/// quota response plan level). Display only.
+public struct AccountIdentity: Sendable, Equatable {
+    public let email: String?
+    public let plan: String?
+
+    public init(email: String? = nil, plan: String? = nil) {
+        self.email = email
+        self.plan = plan
+    }
+
+    /// "Pro · a@b.com" / "Pro" / "a@b.com" / nil
+    public var label: String? {
+        switch (plan?.capitalized, email) {
+        case let (p?, e?): return "\(p) · \(e)"
+        case let (p?, nil): return p
+        case let (nil, e?): return e
+        default: return nil
+        }
     }
 }
 
@@ -89,4 +114,10 @@ public protocol ProviderSource: Sendable {
     var id: String { get }
     var name: String { get }
     func fetch() async throws -> [WindowSnapshot]
+    /// Optional: account email + plan from the provider's own tokens.
+    func accountIdentity() async -> AccountIdentity?
+}
+
+extension ProviderSource {
+    public func accountIdentity() async -> AccountIdentity? { nil }
 }

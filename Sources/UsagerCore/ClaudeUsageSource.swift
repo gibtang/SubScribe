@@ -37,6 +37,7 @@ public enum ClaudeDiagnostics {
             return "transport error: \(error)"
         }
     }
+
     /// Raw OAuth usage payload (utilization/resets values only; never the token).
     public static func oauthUsageRaw() async -> String {
         guard let raw = try? Keychain.read(service: "Claude Code-credentials"),
@@ -83,17 +84,21 @@ public enum ClaudeDiagnostics {
 }
 
 /// Claude usage via Anthropic's OAuth usage endpoint, token from the macOS Keychain.
+///
+/// Rotation discipline (QuotaBar-verified): this source NEVER spends a refresh
+/// token — Claude Code owns renewal while it runs, so we cannot clobber its
+/// single-use refresh tokens. An expired token surfaces as an actionable
+/// message; reading again after the CLI renews it just works. The default item
+/// is "Claude Code-credentials"; additional `CLAUDE_CONFIG_DIR` sign-ins live
+/// under the same name prefix and arrive as extra provider rows.
 public actor ClaudeUsageSource: ProviderSource {
-    public let id = "claude"
-    public let name = "Claude"
+    public let id: String
+    public let name: String
+    private let keychainService: String
 
-    private let keychainService = "Claude Code-credentials"
     /// Newer CLI versions store a login-managed API key (sk-ant-api03…) here.
     private let managedKeyService = "Claude Code"
     private let usageURL = URL(string: "https://api.anthropic.com/api/oauth/usage")!
-    private let tokenURL = URL(string: "https://console.anthropic.com/v1/oauth/token")!
-    /// Claude Code's public OAuth client id (public identifier, not a secret).
-    private let clientID = "9d1c250a-e61b-44d9-88ed-5944d1962f5e"
 
     /// Set once the endpoint confirms this credential belongs to an API org:
     /// subscription windows can never exist for it, so stop asking.
@@ -103,7 +108,27 @@ public actor ClaudeUsageSource: ProviderSource {
         "Claude Code here is authenticated with an API key (org billing) — it has no 5h/weekly windows. " +
         "Sign in with your claude.ai account in Claude Code to see subscription limits."
 
-    public init() {}
+    public init(service: String = "Claude Code-credentials", displayName: String = "Claude") {
+        keychainService = service
+        id = service == "Claude Code-credentials" ? "claude" : "claude.\(service)"
+        name = displayName
+    }
+
+    public init() {
+        keychainService = "Claude Code-credentials"
+        id = "claude"
+        name = "Claude"
+    }
+
+    /// Email from the access token's own claims, when it carries one.
+    public func accountIdentity() async -> AccountIdentity? {
+        guard let raw = try? Keychain.read(service: keychainService),
+              let cred = ClaudeCred(raw: raw),
+              let claims = JWT.payload(cred.accessToken),
+              let email = claims["email"] as? String
+        else { return nil }
+        return AccountIdentity(email: email, plan: nil)
+    }
 
     public func fetch() async throws -> [WindowSnapshot] {
         // 1. Interactive OAuth login (claude.ai subscription windows).
@@ -111,8 +136,9 @@ public actor ClaudeUsageSource: ProviderSource {
            let cred = ClaudeCred(raw: raw) {
             return try await fetchOAuth(raw: raw, cred: cred)
         }
-        // 2. Login-managed API key.
-        if let raw = ClaudeCredentialInspector.readRaw(service: managedKeyService),
+        // 2. Login-managed API key (default item only).
+        if keychainService == "Claude Code-credentials",
+           let raw = ClaudeCredentialInspector.readRaw(service: managedKeyService),
            let key = String(data: raw, encoding: .utf8), key.hasPrefix("sk-ant-") {
             return try await fetchWithManagedKey(key)
         }
@@ -120,19 +146,18 @@ public actor ClaudeUsageSource: ProviderSource {
     }
 
     private func fetchOAuth(raw: Data, cred: ClaudeCred) async throws -> [WindowSnapshot] {
-        let fresh = try await ensureFresh(raw: raw, cred: cred)
-        var resp = try await requestUsage(token: fresh.accessToken)
+        var resp = try await requestUsage(token: cred.accessToken)
 
         if resp.status == 401 {
-            // The CLI may have rotated tokens under us, or the token expired mid-flight.
+            // The CLI may have rotated tokens under us; one re-read settles it.
             if let raw2 = try? Keychain.read(service: keychainService),
                let cred2 = ClaudeCred(raw: raw2),
-               cred2.accessToken != fresh.accessToken {
+               cred2.accessToken != cred.accessToken {
                 resp = try await requestUsage(token: cred2.accessToken)
-            } else if fresh.refreshToken != nil {
-                let rotated = try await refresh(raw: raw)
-                resp = try await requestUsage(token: rotated.accessToken)
             }
+        }
+        guard resp.status != 401 else {
+            throw ProviderError.credential("token expired — open Claude Code to renew the sign-in")
         }
 
         guard resp.status == 200 else {
@@ -169,50 +194,6 @@ public actor ClaudeUsageSource: ProviderSource {
         default:
             throw ProviderError.http(resp.status, resp.bodySnippet)
         }
-    }
-
-    /// Refreshes an expired token; on refresh failure falls back to a Keychain copy
-    /// rotated by Claude Code itself (refresh tokens are single-use — race recovery).
-    private func ensureFresh(raw: Data, cred: ClaudeCred) async throws -> ClaudeCred {
-        guard cred.isExpired, cred.refreshToken != nil else { return cred }
-        do {
-            return try await refresh(raw: raw)
-        } catch {
-            if let raw2 = try? Keychain.read(service: keychainService),
-               let cred2 = ClaudeCred(raw: raw2),
-               cred2.accessToken != cred.accessToken {
-                return cred2
-            }
-            throw error
-        }
-    }
-
-    private func refresh(raw: Data) async throws -> ClaudeCred {
-        guard let cred = ClaudeCred(raw: raw), let refreshToken = cred.refreshToken else {
-            throw ProviderError.signedOut
-        }
-        let body = try JSONSerialization.data(withJSONObject: [
-            "grant_type": "refresh_token",
-            "refresh_token": refreshToken,
-            "client_id": clientID,
-        ])
-        let resp = try await SimpleHTTP.request(method: "POST", url: tokenURL, headers: [
-            "Content-Type": "application/json",
-            "Accept": "application/json",
-        ], body: body)
-        guard resp.status == 200,
-              let obj = try? JSONSerialization.jsonObject(with: resp.data) as? [String: Any],
-              let access = obj["access_token"] as? String
-        else {
-            throw ProviderError.http(resp.status, "token refresh failed \(resp.bodySnippet)")
-        }
-        // Both tokens rotate; persist so Claude Code keeps working with the same item.
-        let newRefresh = obj["refresh_token"] as? String ?? refreshToken
-        let expiresIn = JSONNum.double(obj["expires_in"]) ?? 3600
-        let expiresAtMs = Date().addingTimeInterval(expiresIn).timeIntervalSince1970 * 1000
-        let newRaw = ClaudeCred.updatedRaw(raw, access: access, refresh: newRefresh, expiresAtMs: expiresAtMs)
-        _ = Keychain.write(service: keychainService, data: newRaw)
-        return ClaudeCred(raw: newRaw) ?? cred
     }
 
     private func requestUsage(token: String) async throws -> HTTPResponse {

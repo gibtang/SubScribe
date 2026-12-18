@@ -7,17 +7,30 @@ final class UsageStore: ObservableObject {
     /// Background poll cadence (dropdown closed).
     let pollInterval: TimeInterval = 300
 
-    private let sources: [String: any ProviderSource]
+    private var sources: [String: any ProviderSource] = [:]
     private var lastOpenRefresh: Date?
     private let defaults: UserDefaults
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        let list: [any ProviderSource] = [ClaudeUsageSource(), CodexUsageSource(), ZaiUsageSource()]
+        providers = []
+        syncProviderList()
+    }
+
+    /// Rebuilds the provider list: base providers plus any additional Claude
+    /// sign-ins discovered in the Keychain (prompt-free). Keeps existing state.
+    private func syncProviderList() {
+        var list: [any ProviderSource] = [ClaudeUsageSource(), CodexUsageSource(), ZaiUsageSource()]
+        let extras = Discovery.claudeServices().filter { $0 != Discovery.claudeService }
+        for (index, service) in extras.enumerated() {
+            list.append(ClaudeUsageSource(service: service, displayName: "Claude \(index + 2)"))
+        }
         var map: [String: any ProviderSource] = [:]
         for source in list { map[source.id] = source }
         sources = map
-        providers = list.map { ProviderState(id: $0.id, name: $0.name) }
+        providers = list.map { source in
+            providers.first { $0.id == source.id } ?? ProviderState(id: source.id, name: source.name)
+        }
     }
 
     /// Server-imposed pause (Retry-After), persisted so it survives relaunches.
@@ -35,6 +48,7 @@ final class UsageStore: ObservableObject {
     }
 
     func refresh(id: String? = nil) async {
+        if id == nil { syncProviderList() }
         let ids = id.map { [$0] } ?? providers.map(\.id)
         await withTaskGroup(of: Void.self) { group in
             for one in ids {
@@ -60,6 +74,7 @@ final class UsageStore: ObservableObject {
             providers[index].windows = windows
             providers[index].status = .ok
             providers[index].lastChecked = Date()
+            providers[index].account = await source.accountIdentity()
             setBlocked(id, until: nil)
         } catch let error as ProviderError {
             apply(error, index: index, id: id)

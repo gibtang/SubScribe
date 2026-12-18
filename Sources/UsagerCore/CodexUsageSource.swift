@@ -12,6 +12,18 @@ public actor CodexUsageSource: ProviderSource {
 
     public init() {}
 
+    /// Email + plan from the id_token's claims (same JWT the CLI carries).
+    public func accountIdentity() async -> AccountIdentity? {
+        guard let idToken = CodexAuth.load()?.idToken,
+              let claims = JWT.payload(idToken)
+        else { return nil }
+        let auth = claims["https://api.openai.com/auth"] as? [String: Any]
+        return AccountIdentity(
+            email: claims["email"] as? String,
+            plan: auth?["chatgpt_plan_type"] as? String
+        )
+    }
+
     public func fetch() async throws -> [WindowSnapshot] {
         guard let auth = CodexAuth.load() else { throw ProviderError.signedOut }
         var resp = try await requestUsage(auth)

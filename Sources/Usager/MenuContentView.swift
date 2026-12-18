@@ -7,6 +7,8 @@ struct MenuContentView: View {
     @ObservedObject var licensing: LicensingService
     @State private var launchOn = LaunchAtLogin.isEnabled
     @State private var launchError: String?
+    @AppStorage("usager.welcome.dismissed") private var welcomeDismissed = false
+    @State private var findings: [Discovery.Finding] = []
 
     var body: some View {
         if licensing.state == .trialExpired {
@@ -35,6 +37,10 @@ struct MenuContentView: View {
 
     private var licensedBody: some View {
         VStack(alignment: .leading, spacing: 12) {
+            if !welcomeDismissed {
+                welcomeCard
+                Divider().padding(.leading, 76)
+            }
             ForEach(store.providers) { provider in
                 ProviderRow(provider: provider, store: store)
             }
@@ -83,7 +89,28 @@ struct MenuContentView: View {
         .frame(width: 360)
         .background(.ultraThinMaterial)
         .onAppear {
+            if findings.isEmpty { findings = Discovery.scan() }
             Task { await store.refreshOnOpen() }
+        }
+    }
+
+    /// Zero-config moment: what was found signed-in on this Mac (prompt-free scan).
+    private var welcomeCard: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Welcome to Usager")
+                .font(.subheadline.weight(.semibold))
+            let found = findings.filter(\.present).map(\.hint)
+            Text(found.isEmpty
+                 ? "No signed-in tools found. Sign in to Claude Code or Codex, or add a Z.ai key below."
+                 : "Found signed-in on this Mac: \(found.joined(separator: ", ")).")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Button("Got it") {
+                welcomeDismissed = true
+            }
+            .buttonStyle(.borderless)
+            .font(.caption)
         }
     }
 
@@ -131,6 +158,13 @@ struct ProviderRow: View {
                 Text(provider.name)
                     .font(.subheadline.weight(.semibold))
                     .help(provider.name)
+                if let label = provider.account?.label {
+                    Text(label)
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .monospacedDigit()
+                        .help(label)
+                }
                 switch provider.status {
                 case .signedOut:
                     if provider.id == "zai" {

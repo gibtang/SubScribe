@@ -4,7 +4,7 @@ import Security
 /// Storage for the user's GLM Coding Plan API key. Item is created by Usager
 /// itself, so reads never trigger Keychain permission prompts.
 public enum ZaiKeyStore {
-    private static let service = "Usager-zai-api-key"
+    static let service = "Usager-zai-api-key"
 
     public static func load() -> String? {
         guard let data = try? Keychain.read(service: service) else { return nil }
@@ -69,8 +69,14 @@ public actor ZaiUsageSource: ProviderSource {
     public let name = "Z.ai"
 
     private let usageURL = URL(string: "https://api.z.ai/api/monitor/usage/quota/limit")!
+    /// Plan level from the last successful quota response ("pro", …).
+    private var lastLevel: String?
 
     public init() {}
+
+    public func accountIdentity() async -> AccountIdentity? {
+        lastLevel.map { AccountIdentity(email: nil, plan: $0) }
+    }
 
     public func fetch() async throws -> [WindowSnapshot] {
         guard let key = ZaiKeyStore.load(), !key.isEmpty else { throw ProviderError.signedOut }
@@ -96,6 +102,9 @@ public actor ZaiUsageSource: ProviderSource {
             }
             throw ProviderError.http(resp.status, resp.bodySnippet)
         }
+        lastLevel = (try? JSONSerialization.jsonObject(with: resp.data) as? [String: Any])
+            .flatMap { $0["data"] as? [String: Any] }?
+            .flatMap { $0["level"] as? String }
         return try Self.parseUsage(resp.data, fetchedAt: Date())
     }
 
