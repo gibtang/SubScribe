@@ -13,7 +13,7 @@ public enum Channel {
 }
 
 /// Keychain-backed trial + license state for the Direct channel.
-/// Items are created by Usager itself, so reads never prompt.
+/// Items are created by SubScribe itself, so reads never prompt.
 @MainActor
 public final class LicensingService: ObservableObject {
     public enum State: Equatable {
@@ -30,8 +30,8 @@ public final class LicensingService: ObservableObject {
     /// Lemon Squeezy checkout for the lifetime license; updated when the product goes live.
     public static let checkoutURL = URL(string: "https://gibtang.lemonsqueezy.com")!
 
-    private static let trialService = "Usager-trial-start"
-    private static let licenseService = "Usager-license"
+    private static let trialService = "SubScribe-trial-start"
+    private static let licenseService = "SubScribe-license"
 
     public init() {
         refreshState(now: Date())
@@ -60,6 +60,12 @@ public final class LicensingService: ObservableObject {
            let date = String(data: data, encoding: .utf8).flatMap({ TimeInterval($0) }) {
             return Date(timeIntervalSince1970: date)
         }
+        // Legacy "Usager" items from before the rename; migrate on first read.
+        if let data = try? Keychain.read(service: "Usager-trial-start"),
+           let date = String(data: data, encoding: .utf8).flatMap({ TimeInterval($0) }) {
+            _ = Keychain.write(service: Self.trialService, data: Data("\(date)".utf8))
+            return Date(timeIntervalSince1970: date)
+        }
         let now = Date()
         _ = Keychain.write(service: Self.trialService, data: Data("\(now.timeIntervalSince1970)".utf8))
         return now
@@ -82,17 +88,25 @@ public final class LicensingService: ObservableObject {
     }
 
     private func license() -> LicenseRecord? {
-        guard let data = try? Keychain.read(service: Self.licenseService),
-              let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let key = obj["key"] as? String,
-              let instance = obj["instanceID"] as? String
-        else { return nil }
-        return LicenseRecord(
-            key: key,
-            instanceID: instance,
-            activatedAt: obj["activatedAt"].flatMap { Date(timeIntervalSince1970: JSONNum.double($0) ?? 0) } ?? Date(),
-            lastValidatedAt: obj["lastValidatedAt"].flatMap { Date(timeIntervalSince1970: JSONNum.double($0) ?? 0) } ?? Date(timeIntervalSince1970: 0)
-        )
+        func parse(_ data: Data) -> LicenseRecord? {
+            guard let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let key = obj["key"] as? String,
+                  let instance = obj["instanceID"] as? String
+            else { return nil }
+            return LicenseRecord(
+                key: key,
+                instanceID: instance,
+                activatedAt: obj["activatedAt"].flatMap { Date(timeIntervalSince1970: JSONNum.double($0) ?? 0) } ?? Date(),
+                lastValidatedAt: obj["lastValidatedAt"].flatMap { Date(timeIntervalSince1970: JSONNum.double($0) ?? 0) } ?? Date(timeIntervalSince1970: 0)
+            )
+        }
+        if let data = try? Keychain.read(service: Self.licenseService), let record = parse(data) {
+            return record
+        }
+        // Legacy "Usager" item from before the rename; migrate on first read.
+        guard let data = try? Keychain.read(service: "Usager-license"), let record = parse(data) else { return nil }
+        saveLicense(record)
+        return record
     }
 
     private func saveLicense(_ record: LicenseRecord) {
@@ -213,6 +227,6 @@ enum Hostname {
     static func current() -> String {
         let raw = ProcessInfo.processInfo.hostName
         let name = raw.hasSuffix(".local") ? String(raw.dropLast(".local".count)) : raw
-        return "Usager — \(name)"
+        return "SubScribe — \(name)"
     }
 }

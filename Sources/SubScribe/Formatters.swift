@@ -1,5 +1,5 @@
 import Foundation
-import UsagerCore
+import SubScribeCore
 
 enum Fmt {
     private static let clock: DateFormatter = {

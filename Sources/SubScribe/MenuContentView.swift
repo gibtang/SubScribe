@@ -1,13 +1,13 @@
 import SwiftUI
 import AppKit
-import UsagerCore
+import SubScribeCore
 
 struct MenuContentView: View {
     @ObservedObject var store: UsageStore
     @ObservedObject var licensing: LicensingService
     @State private var launchOn = LaunchAtLogin.isEnabled
     @State private var launchError: String?
-    @AppStorage("usager.welcome.dismissed") private var welcomeDismissed = false
+    @AppStorage("subscribe.welcome.dismissed") private var welcomeDismissed = false
     @State private var findings: [Discovery.Finding] = []
 
     var body: some View {
@@ -97,7 +97,7 @@ struct MenuContentView: View {
     /// Zero-config moment: what was found signed-in on this Mac (prompt-free scan).
     private var welcomeCard: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("Welcome to Usager")
+            Text("Welcome to SubScribe")
                 .font(.subheadline.weight(.semibold))
             let found = findings.filter(\.present).map(\.hint)
             Text(found.isEmpty
@@ -171,6 +171,9 @@ struct ProviderRow: View {
                         ZaiKeySetupView(provider: provider, store: store)
                     } else {
                         statusText("Not signed in — open \(cliHint) to log in")
+                        if provider.id == "claude" {
+                            BrowserFallbackSection(store: store)
+                        }
                     }
                 case .failed(let message) where provider.windows.isEmpty:
                     statusText(message)
@@ -224,6 +227,64 @@ struct ProviderRow: View {
 
     private var cliHint: String {
         provider.id == "claude" ? "Claude Code" : "Codex"
+    }
+}
+
+/// Opt-in browser sign-in for Claude, with full disclosure before enabling:
+/// what is read, from where, and the one-time macOS prompts it triggers.
+struct BrowserFallbackSection: View {
+    let store: UsageStore
+    @State private var expanded = false
+    @State private var enabled = BrowserFallback.isEnabled
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if enabled {
+                HStack(spacing: 5) {
+                    Image(systemName: "globe")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Text("Using browser sign-in (claude.ai)")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Button("Turn off") {
+                        BrowserFallback.isEnabled = false
+                        enabled = false
+                        Task { await store.refresh(id: "claude") }
+                    }
+                    .buttonStyle(.borderless)
+                    .font(.caption)
+                }
+            } else if expanded {
+                Text("Reads the claude.ai session cookie from the Claude app or a browser (Chrome, Edge, Brave, Arc, Vivaldi, Firefox). Enabling asks macOS once for permission to read that browser's data and its Safe Storage keychain item — macOS will show those prompts when you press Enable. Cookies stay in memory and are sent nowhere but claude.ai. Works while Claude Code is not signed in.")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: 8) {
+                    Button("Enable") {
+                        // Prompts now, while the user just read the disclosure —
+                        // not later from a background refresh.
+                        _ = ClaudeWebSession.authorize()
+                        BrowserFallback.isEnabled = true
+                        enabled = true
+                        Task { await store.refresh(id: "claude") }
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
+                    Button("Cancel") {
+                        expanded = false
+                    }
+                    .buttonStyle(.borderless)
+                    .controlSize(.small)
+                }
+            } else {
+                Button("Use browser sign-in instead…") {
+                    expanded = true
+                }
+                .buttonStyle(.borderless)
+                .font(.caption)
+            }
+        }
     }
 }
 

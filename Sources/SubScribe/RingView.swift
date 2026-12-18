@@ -1,5 +1,5 @@
 import SwiftUI
-import UsagerCore
+import SubScribeCore
 
 /// Concentric rings around the provider logo: inner = Session Window, outer = Weekly Window.
 /// Trim-based so fills spring-animate; Canvas is only used for the fallback glyph.

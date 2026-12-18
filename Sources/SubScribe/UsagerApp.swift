@@ -1,8 +1,8 @@
 import SwiftUI
-import UsagerCore
+import SubScribeCore
 
 @main
-struct UsagerApp: App {
+struct SubScribeApp: App {
     @StateObject private var store: UsageStore
     @StateObject private var scheduler: PollScheduler
     @StateObject private var licensing: LicensingService

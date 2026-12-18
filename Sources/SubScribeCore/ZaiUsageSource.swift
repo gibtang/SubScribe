@@ -1,14 +1,22 @@
 import Foundation
 import Security
 
-/// Storage for the user's GLM Coding Plan API key. Item is created by Usager
+/// Storage for the user's GLM Coding Plan API key. Item is created by SubScribe
 /// itself, so reads never trigger Keychain permission prompts.
 public enum ZaiKeyStore {
-    static let service = "Usager-zai-api-key"
+    static let service = "SubScribe-zai-api-key"
 
     public static func load() -> String? {
-        guard let data = try? Keychain.read(service: service) else { return nil }
-        return String(data: data, encoding: .utf8)
+        if let data = try? Keychain.read(service: service),
+           let key = String(data: data, encoding: .utf8), !key.isEmpty {
+            return key
+        }
+        // Legacy item from before the SubScribe rename; migrate on first read.
+        guard let data = try? Keychain.read(service: "Usager-zai-api-key"),
+              let key = String(data: data, encoding: .utf8), !key.isEmpty
+        else { return nil }
+        save(key)
+        return key
     }
 
     public static func save(_ key: String) {

@@ -1,5 +1,5 @@
 import Foundation
-import UsagerCore
+import SubScribeCore
 
 @MainActor
 final class PollScheduler: ObservableObject {

@@ -1,6 +1,6 @@
 import SwiftUI
 import AppKit
-import UsagerCore
+import SubScribeCore
 
 /// The idle menu bar label: gauge icon + tightest window %, color-coded.
 struct StatusIconView: View {

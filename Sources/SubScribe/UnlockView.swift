@@ -1,5 +1,5 @@
 import SwiftUI
-import UsagerCore
+import SubScribeCore
 
 /// Shown when the 30-day trial has ended and no License is active.
 /// Password inputs always get a show/hide toggle.
@@ -14,7 +14,7 @@ struct UnlockView: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text("Your 30-day trial has ended")
                     .font(.title3.weight(.semibold))
-                Text("Usager keeps watching your Claude, Codex and Z.ai limits. A one-time license unlocks it forever on up to 5 Macs.")
+                Text("SubScribe keeps watching your Claude, Codex and Z.ai limits. A one-time license unlocks it forever on up to 5 Macs.")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
