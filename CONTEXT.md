@@ -32,6 +32,10 @@ _Avoid_: demo, free version
 Proof of purchase on the Direct channel: a key activated once online, with the activation cached on device and revalidated in the background. Grant is lifetime, minor updates included, up to 5 personal Macs.
 _Avoid_: DRM, serial, activation (activation is the act, License is the grant)
 
+**Credit Balance**:
+A metered service's prepaid allowance that depletes as it is used and never resets (OpenRouter credits, DataForSEO funds). Tracked by remaining amount and burn rate.
+_Avoid_: quota, limit, window
+
 **Usage Window**:
 A recurring quota period on a Provider, tracked by its Utilization and Reset Time. Each Provider has two: the Session Window and the Weekly Window.
 _Avoid_: limit, rate limit, cycle
