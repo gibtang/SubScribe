@@ -64,9 +64,9 @@ enum Fmt {
         clock.string(from: date)
     }
 
-    /// "in 3h 12m" / "in 45m" / "now"
-    static func countdown(until date: Date?, now: Date = Date()) -> String {
-        guard let date else { return "unknown time" }
+    /// "in 3h 12m" / "in 45m" / "now"; nil reset + zero use = "no active window"
+    /// (Anthropic returns resets_at: null while a 5h window is inactive).
+    static func countdown(until date: Date, now: Date = Date()) -> String {
         let seconds = Int(date.timeIntervalSince(now).rounded())
         if seconds <= 0 { return "now" }
         let hours = seconds / 3600
@@ -79,9 +79,12 @@ enum Fmt {
 
     /// Session resets as a countdown, weekly as a calendar date ("23 Dec", time when not midnight).
     static func resetText(for window: WindowSnapshot, now: Date = Date()) -> String {
+        if window.resetsAt == nil {
+            return window.utilization <= 0 ? "no active window" : "unknown time"
+        }
         switch window.kind {
         case .session:
-            return countdown(until: window.resetsAt, now: now)
+            return countdown(until: window.resetsAt!, now: now)
         case .weekly:
             guard let resetsAt = window.resetsAt else { return "unknown time" }
             let parts = Calendar.current.dateComponents([.hour, .minute], from: resetsAt)

@@ -37,6 +37,27 @@ public enum ClaudeDiagnostics {
             return "transport error: \(error)"
         }
     }
+    /// Raw OAuth usage payload (utilization/resets values only; never the token).
+    public static func oauthUsageRaw() async -> String {
+        guard let raw = try? Keychain.read(service: "Claude Code-credentials"),
+              let cred = ClaudeCred(raw: raw)
+        else { return "no oauth credentials in 'Claude Code-credentials'" }
+        do {
+            let resp = try await SimpleHTTP.request(
+                method: "GET",
+                url: URL(string: "https://api.anthropic.com/api/oauth/usage")!,
+                headers: [
+                    "Authorization": "Bearer \(cred.accessToken)",
+                    "anthropic-beta": "oauth-2025-04-20",
+                    "Accept": "application/json",
+                ]
+            )
+            return "status \(resp.status)\n" + String(decoding: resp.data, as: UTF8.self).prefix(900)
+        } catch {
+            return "transport error: \(error)"
+        }
+    }
+
     /// Tests the OAuth usage endpoint with the login-managed key.
     public static func usageTest() async -> String {
         guard let raw = ClaudeCredentialInspector.readRaw(service: "Claude Code"),

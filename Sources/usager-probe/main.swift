@@ -43,6 +43,11 @@ if args.contains("usage-test") {
     print(await ClaudeDiagnostics.usageTest())
     exit(0)
 }
+if args.contains("claude-raw") {
+    // Raw OAuth usage payload — shows resets_at values, never the token.
+    print(await ClaudeDiagnostics.oauthUsageRaw())
+    exit(0)
+}
 if args.contains("zai-raw") {
     // Dumps the Z.ai quota response structure; never prints the key.
     print(await ZaiDiagnostics.quotaShape())
