@@ -7,10 +7,11 @@ struct RingView: View {
     static let side: CGFloat = 64
 
     var body: some View {
-        Canvas { context, size in
-            let center = CGPoint(x: size.width / 2, y: size.height / 2)
+        ZStack {
+            Canvas { context, size in
+                let center = CGPoint(x: size.width / 2, y: size.height / 2)
 
-            func ring(_ snapshot: WindowSnapshot?, radius: CGFloat, width: CGFloat) {
+                func ring(_ snapshot: WindowSnapshot?, radius: CGFloat, width: CGFloat) {
                 // A missing window is skipped silently (no track, no fill).
                 guard let snapshot else { return }
                 let track = Path(ellipseIn: CGRect(
@@ -19,28 +20,57 @@ struct RingView: View {
                     width: radius * 2,
                     height: radius * 2
                 ))
-                let tint = StatusIconRenderer.color(for: snapshot.utilization)
-                if snapshot.utilization >= 100 {
-                    context.stroke(track, with: .color(tint), lineWidth: width)
-                } else {
-                    context.stroke(track, with: .color(Color.primary.opacity(0.14)), lineWidth: width)
-                    var arc = Path()
-                    arc.addArc(
-                        center: center,
-                        radius: radius,
-                        startAngle: .degrees(-90),
-                        endAngle: .degrees(-90 + 360 * snapshot.utilization / 100),
-                        clockwise: false
-                    )
-                    context.stroke(arc, with: .color(tint), style: StrokeStyle(lineWidth: width, lineCap: .round))
+                    let tint = StatusIconRenderer.color(for: snapshot.utilization)
+                    if snapshot.utilization >= 100 {
+                        context.stroke(track, with: .color(tint), lineWidth: width)
+                    } else {
+                        context.stroke(track, with: .color(Color.primary.opacity(0.14)), lineWidth: width)
+                        var arc = Path()
+                        arc.addArc(
+                            center: center,
+                            radius: radius,
+                            startAngle: .degrees(-90),
+                            endAngle: .degrees(-90 + 360 * snapshot.utilization / 100),
+                            clockwise: false
+                        )
+                        context.stroke(arc, with: .color(tint), style: StrokeStyle(lineWidth: width, lineCap: .round))
+                    }
+                }
+
+                ring(provider.windows.first { $0.kind == .weekly }, radius: size.width / 2 - 3, width: 5)
+                ring(provider.windows.first { $0.kind == .session }, radius: size.width / 2 - 12, width: 5)
+            }
+            if let logo = ProviderLogoImage.image(for: provider.id) {
+                Image(nsImage: logo)
+                    .resizable()
+                    .interpolation(.high)
+                    .renderingMode(.template)
+                    .foregroundStyle(Color.primary)
+                    .frame(width: 15, height: 15)
+            } else {
+                Canvas { context, size in
+                    let center = CGPoint(x: size.width / 2, y: size.height / 2)
+                    ProviderLogo.forID(provider.id).draw(in: context, center: center, size: 16, color: .primary)
                 }
             }
-
-            ring(provider.windows.first { $0.kind == .weekly }, radius: size.width / 2 - 3, width: 5)
-            ring(provider.windows.first { $0.kind == .session }, radius: size.width / 2 - 12, width: 5)
-            ProviderLogo.forID(provider.id).draw(in: context, center: center, size: 16, color: .primary)
         }
         .frame(width: Self.side, height: Self.side)
+    }
+}
+
+/// Official brand glyphs (Simple Icons), bundled as SVG and tinted via template mode.
+enum ProviderLogoImage {
+    private static var cache: [String: NSImage] = [:]
+
+    static func image(for providerID: String) -> NSImage? {
+        let name = providerID == "claude" ? "claude" : "openai"
+        if let cached = cache[name] { return cached }
+        guard let url = Bundle.module.url(forResource: name, withExtension: "svg"),
+              let image = NSImage(contentsOf: url)
+        else { return nil }
+        image.isTemplate = true
+        cache[name] = image
+        return image
     }
 }
 

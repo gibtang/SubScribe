@@ -6,7 +6,14 @@ let package = Package(
     platforms: [.macOS(.v13)],
     targets: [
         .target(name: "UsagerCore"),
-        .executableTarget(name: "Usager", dependencies: ["UsagerCore"]),
+        .executableTarget(
+            name: "Usager",
+            dependencies: ["UsagerCore"],
+            resources: [
+                .copy("Resources/claude.svg"),
+                .copy("Resources/openai.svg"),
+            ]
+        ),
         .executableTarget(name: "usager-probe", dependencies: ["UsagerCore"]),
     ]
 )

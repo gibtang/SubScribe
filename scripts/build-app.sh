@@ -26,9 +26,16 @@ swift build -c release --product Usager
 echo -e "${BLUE}📊 [2/4] Assembling Usager.app…${NC}"
 APP=build/Usager.app
 rm -rf "$APP"
-mkdir -p "$APP/Contents/MacOS"
+mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 BIN=$(swift build -c release --show-bin-path)
 cp "$BIN/Usager" "$APP/Contents/MacOS/Usager"
+# SwiftPM resource bundle (brand logo SVGs) — Bundle.module looks for this at runtime.
+if [ -d "$BIN/Usager_Usager.bundle" ]; then
+  cp -R "$BIN/Usager_Usager.bundle" "$APP/Contents/Resources/"
+else
+  echo -e "${RED}⚠️ resource bundle not found at $BIN/Usager_Usager.bundle${NC}" >&2
+  exit 1
+fi
 cat > "$APP/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
