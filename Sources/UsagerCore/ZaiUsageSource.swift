@@ -24,6 +24,43 @@ public enum ZaiKeyStore {
     }
 }
 
+/// One-shot wire diagnostics; never prints the key.
+public enum ZaiDiagnostics {
+    /// Dumps the quota response structure (status + shape) for the stored key.
+    public static func quotaShape() async -> String {
+        guard let key = ZaiKeyStore.load(), !key.isEmpty else {
+            return "no Z.ai key stored"
+        }
+        // Note: numbers (unit, percentage, reset times) are printed; the key never is.
+        do {
+            let resp = try await SimpleHTTP.request(method: "GET", url: URL(string: "https://api.z.ai/api/monitor/usage/quota/limit")!, headers: [
+                "authorization": key,
+                "Accept": "application/json",
+            ])
+            var out = "status \(resp.status)"
+            guard let obj = try? JSONSerialization.jsonObject(with: resp.data) as? [String: Any],
+                  let payload = obj["data"] as? [String: Any],
+                  let limits = payload["limits"] as? [[String: Any]]
+            else {
+                return out + "\n(unparseable: \(ClaudeCredentialInspector.shape(of: resp.data)))"
+            }
+            out += "\nlevel: \(payload["level"] as? String ?? "?")"
+            for limit in limits {
+                let fields = ["type", "unit", "number", "percentage", "usage", "remaining", "currentValue", "nextResetTime"]
+                    .map { name -> String in
+                        guard let v = limit[name] else { return "\(name): —" }
+                        return "\(name): \(v)"
+                    }
+                    .joined(separator: " · ")
+                out += "\nlimit { \(fields) }"
+            }
+            return out
+        } catch {
+            return "transport error: \(error)"
+        }
+    }
+}
+
 /// Z.ai GLM Coding Plan usage via the quota endpoint (see zai-org/ZCode docs):
 /// `TOKENS_LIMIT unit=3` → 5-hour Session Window, `unit=6` → Weekly Window
 /// (absent for some accounts → skipped, per the missing-window rule).
