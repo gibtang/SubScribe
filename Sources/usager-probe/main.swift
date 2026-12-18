@@ -42,6 +42,11 @@ if args.contains("usage-test") {
     print(await ClaudeDiagnostics.usageTest())
     exit(0)
 }
+if args.contains("unified-test") {
+    // 1-token messages ping; prints rate-limit headers to see if unified windows exist for API-key auth.
+    print(await ClaudeDiagnostics.unifiedHeaderTest())
+    exit(0)
+}
 let selected = providers.filter { args.isEmpty || args.contains($0.0) }
 
 let started = Date()

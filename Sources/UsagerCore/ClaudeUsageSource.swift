@@ -2,6 +2,41 @@ import Foundation
 
 /// One-shot wire diagnostics; never prints credential values.
 public enum ClaudeDiagnostics {
+    /// 1-token ping to /v1/messages; prints every anthropic-ratelimit-* response header.
+    public static func unifiedHeaderTest() async -> String {
+        guard let raw = ClaudeCredentialInspector.readRaw(service: "Claude Code"),
+              let key = String(data: raw, encoding: .utf8)
+        else { return "cannot read 'Claude Code' keychain item" }
+        do {
+            let body = try JSONSerialization.data(withJSONObject: [
+                "model": "claude-haiku-4-5",
+                "max_tokens": 1,
+                "messages": [["role": "user", "content": "hi"]],
+            ])
+            let resp = try await SimpleHTTP.request(
+                method: "POST",
+                url: URL(string: "https://api.anthropic.com/v1/messages")!,
+                headers: [
+                    "Authorization": "Bearer \(key)",
+                    "anthropic-version": "2023-06-01",
+                    "Content-Type": "application/json",
+                    "Accept": "application/json",
+                ],
+                body: body
+            )
+            let lines = resp.headers
+                .filter { $0.key.hasPrefix("anthropic-ratelimit") || $0.key == "retry-after" }
+                .sorted { $0.key < $1.key }
+                .map { "\($0.key): \($0.value)" }
+            var out = "status \(resp.status)\n" + (lines.isEmpty ? "(no anthropic-ratelimit-* headers)" : lines.joined(separator: "\n"))
+            if resp.status != 200 {
+                out += "\n\(resp.bodySnippet)"
+            }
+            return out
+        } catch {
+            return "transport error: \(error)"
+        }
+    }
     /// Tests the OAuth usage endpoint with the login-managed key.
     public static func usageTest() async -> String {
         guard let raw = ClaudeCredentialInspector.readRaw(service: "Claude Code"),
