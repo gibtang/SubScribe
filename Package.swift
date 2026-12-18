@@ -2,19 +2,19 @@
 import PackageDescription
 
 let package = Package(
-    name: "Usager",
+    name: "SubScribe",
     platforms: [.macOS(.v13)],
     targets: [
-        .target(name: "UsagerCore"),
+        .target(name: "SubScribeCore"),
         .executableTarget(
-            name: "Usager",
-            dependencies: ["UsagerCore"],
+            name: "SubScribe",
+            dependencies: ["SubScribeCore"],
             resources: [
                 .copy("Resources/claude.svg"),
                 .copy("Resources/openai.svg"),
                 .copy("Resources/zai.svg"),
             ]
         ),
-        .executableTarget(name: "usager-probe", dependencies: ["UsagerCore"]),
+        .executableTarget(name: "subscribe-probe", dependencies: ["SubScribeCore"]),
     ]
 )

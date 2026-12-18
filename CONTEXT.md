@@ -1,11 +1,11 @@
-# Usager
+# SubScribe
 
-Usager is a macOS menu bar app that shows how much subscription quota remains for the user's AI coding providers, per window, with reset times.
+SubScribe is a macOS menu bar app that shows how much subscription quota remains for the user's AI coding providers, per window, with reset times.
 
 ## Language
 
 **Provider**:
-A metered AI coding service whose quota Usager displays. Claude and Codex.
+A metered AI coding service whose quota SubScribe displays. Claude and Codex.
 _Avoid_: vendor, service, integration
 
 **Claude**:

@@ -1,0 +1,1 @@
+            || Keychain.exists(service: "Usager-zai-api-key")
