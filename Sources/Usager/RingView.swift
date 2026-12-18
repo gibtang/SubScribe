@@ -2,73 +2,68 @@ import SwiftUI
 import UsagerCore
 
 /// Concentric rings around the provider logo: inner = Session Window, outer = Weekly Window.
+/// Trim-based so fills spring-animate; Canvas is only used for the fallback glyph.
 struct RingView: View {
     let provider: ProviderState
     static let side: CGFloat = 64
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         ZStack {
-            Canvas { context, size in
-                let center = CGPoint(x: size.width / 2, y: size.height / 2)
-
-                func ring(_ snapshot: WindowSnapshot?, radius: CGFloat, width: CGFloat) {
-                // A missing window is skipped silently (no track, no fill).
-                guard let snapshot else { return }
-                let track = Path(ellipseIn: CGRect(
-                    x: center.x - radius,
-                    y: center.y - radius,
-                    width: radius * 2,
-                    height: radius * 2
-                ))
-                    let tint = StatusIconRenderer.color(for: snapshot.utilization)
-                    if snapshot.utilization >= 100 {
-                        context.stroke(track, with: .color(tint), lineWidth: width)
-                    } else {
-                        context.stroke(track, with: .color(Color.primary.opacity(0.14)), lineWidth: width)
-                        var arc = Path()
-                        arc.addArc(
-                            center: center,
-                            radius: radius,
-                            startAngle: .degrees(-90),
-                            endAngle: .degrees(-90 + 360 * snapshot.utilization / 100),
-                            clockwise: false
-                        )
-                        context.stroke(arc, with: .color(tint), style: StrokeStyle(lineWidth: width, lineCap: .round))
-                    }
-                }
-
-                ring(provider.windows.first { $0.kind == .weekly }, radius: size.width / 2 - 3, width: 5)
-                ring(provider.windows.first { $0.kind == .session }, radius: size.width / 2 - 12, width: 5)
-
-                // Brand badge: clay disc (Anthropic) / near-black disc (OpenAI dark icon).
-                let badgeRadius: CGFloat = 16
-                context.fill(
-                    Path(ellipseIn: CGRect(
-                        x: center.x - badgeRadius,
-                        y: center.y - badgeRadius,
-                        width: badgeRadius * 2,
-                        height: badgeRadius * 2
-                    )),
-                    with: .color(provider.badgeColor)
-                )
-            }
-            if let logo = ProviderLogoImage.image(for: provider.id) {
-                Image(nsImage: logo)
-                    .resizable()
-                    .interpolation(.high)
-                    .frame(width: 17, height: 17)
-            } else {
-                Canvas { context, size in
-                    let center = CGPoint(x: size.width / 2, y: size.height / 2)
-                    ProviderLogo.forID(provider.id).draw(in: context, center: center, size: 24, color: .primary)
-                }
-            }
+            ring(provider.windows.first { $0.kind == .session }, diameter: 40)
+            ring(provider.windows.first { $0.kind == .weekly }, diameter: 58)
+            badge
         }
         .frame(width: Self.side, height: Self.side)
     }
+
+    /// A missing window is skipped silently (no track, no fill).
+    private func ring(_ snapshot: WindowSnapshot?, diameter: CGFloat) -> some View {
+        ZStack {
+            if let snapshot {
+                Circle()
+                    .stroke(Color.primary.opacity(0.12), lineWidth: 5)
+                Circle()
+                    .trim(from: 0, to: min(max(snapshot.utilization / 100, 0), 1))
+                    .stroke(
+                        StatusIconRenderer.color(for: snapshot.utilization),
+                        style: StrokeStyle(lineWidth: 5, lineCap: .round)
+                    )
+                    .rotationEffect(.degrees(-90))
+                    .animation(
+                        reduceMotion ? nil : .spring(response: 0.6, dampingFraction: 0.85),
+                        value: snapshot.utilization
+                    )
+            }
+        }
+        .frame(width: diameter, height: diameter)
+    }
+
+    @ViewBuilder private var badge: some View {
+        if let logo = ProviderLogoImage.image(for: provider.id) {
+            Circle()
+                .fill(provider.badgeColor)
+                .frame(width: 32, height: 32)
+            Image(nsImage: logo)
+                .resizable()
+                .interpolation(.high)
+                .frame(width: 17, height: 17)
+        } else {
+            ZStack {
+                Circle()
+                    .fill(provider.badgeColor)
+                    .frame(width: 32, height: 32)
+                Canvas { context, size in
+                    let center = CGPoint(x: size.width / 2, y: size.height / 2)
+                    ProviderLogo.forID(provider.id).draw(in: context, center: center, size: 24, color: .white)
+                }
+                .frame(width: 32, height: 32)
+            }
+        }
+    }
 }
 
-/// Official brand glyphs (Simple Icons), bundled as SVG and tinted via template mode.
+/// Official brand glyphs, bundled as SVG with their own colors baked in.
 enum ProviderLogoImage {
     private static var cache: [String: NSImage] = [:]
 
@@ -78,7 +73,6 @@ enum ProviderLogoImage {
         guard let url = Bundle.module.url(forResource: name, withExtension: "svg"),
               let image = NSImage(contentsOf: url)
         else { return nil }
-        // Glyphs carry their own brand color (cream on clay / white on black).
         cache[name] = image
         return image
     }

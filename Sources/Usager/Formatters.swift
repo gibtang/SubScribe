@@ -22,6 +22,17 @@ enum Fmt {
         return formatter
     }()
 
+    /// "just now" / "12 min ago" / "5:30 PM" (earlier today) / full date.
+    static func relativeUpdated(_ date: Date, now: Date = Date()) -> String {
+        let seconds = now.timeIntervalSince(date)
+        if seconds < 60 { return "just now" }
+        if seconds < 3600 { return "\(Int(seconds / 60)) min ago" }
+        if Calendar.current.isDate(date, inSameDayAs: now) {
+            return time12.string(from: date)
+        }
+        return dateTime(date)
+    }
+
     /// "5:30 PM 18th Dec 2026"
     static func dateTime(_ date: Date) -> String {
         let day = Calendar.current.component(.day, from: date)

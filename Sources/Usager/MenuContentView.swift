@@ -13,9 +13,10 @@ struct MenuContentView: View {
                 ProviderRow(provider: provider, store: store)
             }
             Divider()
-            Toggle("Launch at login", isOn: launchBinding)
+                .padding(.leading, 76)
+            Toggle("Launch at Login", isOn: launchBinding)
                 .toggleStyle(.checkbox)
-                .font(.caption)
+                .font(.subheadline)
             if let launchError {
                 Text(launchError)
                     .font(.caption)
@@ -23,21 +24,26 @@ struct MenuContentView: View {
             }
             HStack {
                 Text(lastUpdatedText)
-                    .font(.caption)
+                    .font(.subheadline)
                     .foregroundStyle(.secondary)
+                    .monospacedDigit()
                 Spacer()
-                Button("Refresh now") {
+                Button("Refresh") {
                     Task { await store.refresh() }
                 }
+                .keyboardShortcut("r", modifiers: .command)
                 .buttonStyle(.borderless)
                 Button("Quit") {
                     NSApp.terminate(nil)
                 }
+                .keyboardShortcut("q", modifiers: .command)
                 .buttonStyle(.borderless)
             }
+            .font(.subheadline)
         }
-        .padding(14)
-        .frame(width: 400)
+        .padding(12)
+        .frame(width: 360)
+        .background(.ultraThinMaterial)
         .onAppear {
             Task { await store.refreshOnOpen() }
         }
@@ -53,7 +59,7 @@ struct MenuContentView: View {
                     launchError = nil
                 } catch {
                     launchOn = false
-                    launchError = "Launch at login unavailable: \(error.localizedDescription)"
+                    launchError = "Launch at Login unavailable: \(error.localizedDescription)"
                 }
             }
         )
@@ -61,9 +67,9 @@ struct MenuContentView: View {
 
     private var lastUpdatedText: String {
         guard let latest = store.providers.compactMap(\.lastChecked).max() else {
-            return "Not checked yet"
+            return "Checking…"
         }
-        return "Updated \(Fmt.dateTime(latest))"
+        return "Updated \(Fmt.relativeUpdated(latest))"
     }
 }
 
@@ -71,59 +77,76 @@ struct ProviderRow: View {
     let provider: ProviderState
     let store: UsageStore
 
+    private var statusSymbol: String? {
+        switch provider.status {
+        case .signedOut: return "person.crop.circle.badge.xmark"
+        case .failed: return "exclamationmark.triangle"
+        case .stale: return "clock.arrow.circlepath"
+        default: return nil
+        }
+    }
+
     var body: some View {
         HStack(alignment: .center, spacing: 12) {
             RingView(provider: provider)
             VStack(alignment: .leading, spacing: 3) {
                 Text(provider.name)
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.subheadline.weight(.semibold))
                     .help(provider.name)
                 switch provider.status {
                 case .signedOut:
                     if provider.id == "zai" {
                         ZaiKeySetupView(provider: provider, store: store)
                     } else {
-                        let line = "Not signed in — open \(cliHint) to log in"
-                        Text(line)
-                            .font(.system(size: 12))
-                            .foregroundStyle(.secondary)
-                            .lineLimit(3)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .help(line)
+                        statusText("Not signed in — open \(cliHint) to log in")
                     }
                 case .failed(let message) where provider.windows.isEmpty:
-                    Text(message)
-                        .font(.system(size: 12))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(4)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .help(message)
+                    statusText(message)
                 default:
                     ForEach(provider.windows) { window in
                         let line = Fmt.windowLine(window)
                         Text(line)
-                            .font(.system(size: 12))
+                            .font(.subheadline)
+                            .monospacedDigit()
                             .foregroundStyle(provider.status == .stale ? Color.secondary : Color.primary)
                             .lineLimit(2)
                             .fixedSize(horizontal: false, vertical: true)
                             .help(line)
                     }
                     if provider.windows.isEmpty {
-                        Text("Checking…")
-                            .font(.system(size: 12))
-                            .foregroundStyle(.secondary)
-                            .help("Waiting for the first usage check")
+                        HStack(spacing: 6) {
+                            ProgressView()
+                                .controlSize(.small)
+                            Text("Checking…")
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                        }
                     }
                     if provider.status == .stale {
-                        let line = "stale · checked \(provider.lastChecked.map { Fmt.clockTime($0) } ?? "never")"
-                        Text(line)
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                            .help(line)
+                        statusText("stale · checked \(provider.lastChecked.map { Fmt.clockTime($0) } ?? "never")")
                     }
                 }
             }
             Spacer(minLength: 0)
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    /// Secondary status line with a leading SF Symbol (state must not rely on color alone).
+    @ViewBuilder
+    private func statusText(_ line: String) -> some View {
+        HStack(spacing: 5) {
+            if let statusSymbol {
+                Image(systemName: statusSymbol)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Text(line)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .lineLimit(3)
+                .fixedSize(horizontal: false, vertical: true)
+                .help(line)
         }
     }
 
@@ -145,7 +168,7 @@ struct ZaiKeySetupView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text("GLM Coding Plan API key")
-                .font(.system(size: 12, weight: .medium))
+                .font(.subheadline.weight(.medium))
             HStack(spacing: 6) {
                 Group {
                     if reveal {
@@ -155,7 +178,7 @@ struct ZaiKeySetupView: View {
                     }
                 }
                 .textFieldStyle(.roundedBorder)
-                .font(.system(size: 11))
+                .font(.subheadline)
                 Button(reveal ? "Hide" : "Show") {
                     reveal.toggle()
                 }
@@ -189,7 +212,7 @@ struct ZaiKeySetupView: View {
             }
             if let validationError {
                 Text("Key rejected: \(validationError)")
-                    .font(.caption2)
+                    .font(.caption)
                     .foregroundStyle(.red)
             }
             Text("From z.ai → Manage API keys · stored in Keychain")
