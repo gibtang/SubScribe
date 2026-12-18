@@ -1,0 +1,92 @@
+import Foundation
+
+/// A recurring quota period on a Provider. Session (5h rolling) or Weekly (7d).
+public enum WindowKind: String, Codable, CaseIterable, Sendable {
+    case session
+    case weekly
+
+    public var displayName: String {
+        switch self {
+        case .session: return "Session"
+        case .weekly: return "Weekly"
+        }
+    }
+}
+
+/// One reading of a Usage Window: its Utilization and Reset Time.
+public struct WindowSnapshot: Identifiable, Sendable, Equatable {
+    /// Percent of the window's quota consumed, clamped to 0...100.
+    public let utilization: Double
+    public let kind: WindowKind
+    public let resetsAt: Date?
+    public let windowSeconds: Double?
+    public let fetchedAt: Date
+
+    public init(kind: WindowKind, utilization: Double, resetsAt: Date?, windowSeconds: Double?, fetchedAt: Date) {
+        self.utilization = min(max(utilization, 0), 100)
+        self.kind = kind
+        self.resetsAt = resetsAt
+        self.windowSeconds = windowSeconds
+        self.fetchedAt = fetchedAt
+    }
+
+    public var id: WindowKind { kind }
+}
+
+public enum ProviderStatus: Sendable, Equatable {
+    case checking
+    case ok
+    /// Has last-good windows; latest fetch failed or is rate-limited.
+    case stale
+    case signedOut
+    case failed(String)
+}
+
+public struct ProviderState: Identifiable, Sendable, Equatable {
+    public let id: String
+    public let name: String
+    public var windows: [WindowSnapshot]
+    public var status: ProviderStatus
+    public var lastChecked: Date?
+
+    public init(id: String, name: String, windows: [WindowSnapshot] = [], status: ProviderStatus = .checking, lastChecked: Date? = nil) {
+        self.id = id
+        self.name = name
+        self.windows = windows
+        self.status = status
+        self.lastChecked = lastChecked
+    }
+}
+
+public enum ProviderError: Error, Sendable {
+    case signedOut
+    case credential(String)
+    case rateLimited(retryAfter: TimeInterval?)
+    case http(Int, String)
+    case network(String)
+    case parse(String)
+
+    public var displayMessage: String {
+        switch self {
+        case .signedOut:
+            return "not signed in"
+        case .credential(let msg):
+            return "credential: \(msg)"
+        case .rateLimited:
+            return "rate limited by provider"
+        case .http(let status, let body):
+            return "HTTP \(status)\(body.isEmpty ? "" : ": \(body)")"
+        case .network(let msg):
+            return "network: \(msg)"
+        case .parse(let msg):
+            return "parse: \(msg)"
+        }
+    }
+}
+
+/// Marker interface for anything that can fetch one Provider's Usage Windows.
+public protocol ProviderSource: Sendable {
+    var id: String { get }
+    var name: String { get }
+    func fetch() async throws -> [WindowSnapshot]
+}

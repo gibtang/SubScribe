@@ -1,0 +1,88 @@
+import Foundation
+import UsagerCore
+
+// ⏱️ 📊 🔊 🎨 Usager probe — fetches real usage from all providers and prints it.
+
+let green = "\u{1B}[32m", red = "\u{1B}[31m", blue = "\u{1B}[34m", dim = "\u{1B}[2m", bold = "\u{1B}[1m", reset = "\u{1B}[0m"
+let clock: DateFormatter = {
+    let f = DateFormatter()
+    f.dateFormat = "HH:mm:ss"
+    return f
+}()
+
+func beep(_ count: Int) {
+    for _ in 0..<count {
+        print("\u{07}", terminator: "")
+        fflush(stdout)
+        usleep(280_000)
+    }
+}
+
+func say(_ text: String) {
+    let process = Process()
+    process.executableURL = URL(fileURLWithPath: "/usr/bin/say")
+    process.arguments = [text]
+    try? process.run()
+}
+
+let providers: [(String, any ProviderSource)] = [
+    ("claude", ClaudeUsageSource()),
+    ("codex", CodexUsageSource()),
+]
+let args = Set(CommandLine.arguments.dropFirst())
+if args.contains("shape") {
+    // Structure-only dump of a Keychain item; never prints values.
+    let service = CommandLine.arguments.dropFirst().filter { $0 != "shape" }.joined(separator: " ")
+    let target = service.isEmpty ? "Claude Code-credentials" : service
+    print(ClaudeCredentialInspector.keychainShape(service: target) ?? "no keychain item or unreadable: \(target)")
+    exit(0)
+}
+if args.contains("usage-test") {
+    // Tests the OAuth usage endpoint with the login-managed key. Prints status + shape, never the key.
+    print(await ClaudeDiagnostics.usageTest())
+    exit(0)
+}
+let selected = providers.filter { args.isEmpty || args.contains($0.0) }
+
+let started = Date()
+print("\(bold)⏱️ Usager probe\(reset) — start \(clock.string(from: started))")
+
+var failures = 0
+for (_, source) in selected {
+    print("\(blue)📊 fetching \(source.name)…\(reset)")
+    let t0 = Date()
+    do {
+        let windows = try await source.fetch()
+        let ms = Int(Date().timeIntervalSince(t0) * 1000)
+        print("\(green)✓ \(source.name)\(reset) \(dim)(\(ms)ms)\(reset)")
+        let ordered = windows.sorted { ($0.kind == .session ? 0 : 1) < ($1.kind == .session ? 0 : 1) }
+        for window in ordered {
+            let resetText = window.resetsAt.map {
+                ISO8601DateFormatter().string(from: $0)
+            } ?? "unknown"
+            let windowText = window.windowSeconds.map { " · window \(Int($0) / 3600)h" } ?? ""
+            print("   \(window.kind.displayName): \(String(format: "%.1f", window.utilization))% used · resets \(resetText)\(windowText)")
+        }
+    } catch let error as ProviderError {
+        failures += 1
+        print("\(red)✗ \(source.name)\(reset): \(error.displayMessage)")
+    } catch {
+        failures += 1
+        print("\(red)✗ \(source.name)\(reset): \(error)")
+    }
+}
+
+let ended = Date()
+let duration = String(format: "%.1f", ended.timeIntervalSince(started))
+print("⏱️ end \(clock.string(from: ended)) — duration \(duration)s")
+if failures == 0 {
+    beep(3)
+    say("probe complete")
+    print("\(green)🔊 all providers OK\(reset)")
+    exit(0)
+} else {
+    beep(1)
+    say("probe failed")
+    print("\(red)🔊 \(failures) provider(s) failed\(reset)")
+    exit(1)
+}

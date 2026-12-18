@@ -1,0 +1,90 @@
+import Foundation
+import UsagerCore
+
+@MainActor
+final class UsageStore: ObservableObject {
+    @Published private(set) var providers: [ProviderState]
+    /// Background poll cadence (dropdown closed).
+    let pollInterval: TimeInterval = 300
+
+    private let sources: [String: any ProviderSource]
+    private var lastOpenRefresh: Date?
+    private let defaults: UserDefaults
+
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        let list: [any ProviderSource] = [ClaudeUsageSource(), CodexUsageSource()]
+        var map: [String: any ProviderSource] = [:]
+        for source in list { map[source.id] = source }
+        sources = map
+        providers = list.map { ProviderState(id: $0.id, name: $0.name) }
+    }
+
+    /// Server-imposed pause (Retry-After), persisted so it survives relaunches.
+    func blockedUntil(_ id: String) -> Date? {
+        let stamp = defaults.double(forKey: "blockedUntil.\(id)")
+        return stamp > 0 ? Date(timeIntervalSince1970: stamp) : nil
+    }
+
+    private func setBlocked(_ id: String, until: Date?) {
+        if let until {
+            defaults.set(until.timeIntervalSince1970, forKey: "blockedUntil.\(id)")
+        } else {
+            defaults.removeObject(forKey: "blockedUntil.\(id)")
+        }
+    }
+
+    func refresh(id: String? = nil) async {
+        let ids = id.map { [$0] } ?? providers.map(\.id)
+        await withTaskGroup(of: Void.self) { group in
+            for one in ids {
+                group.addTask { await self.fetchOne(one) }
+            }
+        }
+    }
+
+    /// Refresh triggered by opening the dropdown; floored to one per minute.
+    func refreshOnOpen() async {
+        if let last = lastOpenRefresh, Date().timeIntervalSince(last) < 60 { return }
+        lastOpenRefresh = Date()
+        await refresh()
+    }
+
+    private func fetchOne(_ id: String) async {
+        guard let source = sources[id],
+              let index = providers.firstIndex(where: { $0.id == id })
+        else { return }
+        if let blocked = blockedUntil(id), Date() < blocked { return }
+        do {
+            let windows = try await source.fetch()
+            providers[index].windows = windows
+            providers[index].status = .ok
+            providers[index].lastChecked = Date()
+            setBlocked(id, until: nil)
+        } catch let error as ProviderError {
+            apply(error, index: index, id: id)
+        } catch {
+            apply(.network(error.localizedDescription), index: index, id: id)
+        }
+    }
+
+    private func apply(_ error: ProviderError, index: Int, id: String) {
+        switch error {
+        case .signedOut:
+            providers[index].status = .signedOut
+            providers[index].windows = []
+        case .rateLimited(let retryAfter):
+            // Honor the deadline; keep last-good windows on screen, marked stale.
+            let seconds = min(max(retryAfter ?? 300, 60), 3600)
+            setBlocked(id, until: Date().addingTimeInterval(seconds))
+            providers[index].status = providers[index].windows.isEmpty ? .failed(error.displayMessage) : .stale
+        default:
+            providers[index].status = providers[index].windows.isEmpty ? .failed(error.displayMessage) : .stale
+        }
+    }
+
+    /// Tightest Utilization across every visible window — drives the idle icon.
+    var worstUtilization: Double? {
+        providers.flatMap(\.windows).map(\.utilization).max()
+    }
+}

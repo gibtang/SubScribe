@@ -1,0 +1,107 @@
+import Foundation
+
+/// Codex usage via the ChatGPT backend usage endpoint, tokens from ~/.codex/auth.json.
+public actor CodexUsageSource: ProviderSource {
+    public let id = "codex"
+    public let name = "Codex"
+
+    private let usageURL = URL(string: "https://chatgpt.com/backend-api/wham/usage")!
+    private let tokenURL = URL(string: "https://auth.openai.com/oauth/token")!
+    /// Codex CLI's public OAuth client id (public identifier, not a secret).
+    private let clientID = "app_EMoamEEZ73f0CkXaXp7hrann"
+
+    public init() {}
+
+    public func fetch() async throws -> [WindowSnapshot] {
+        guard let auth = CodexAuth.load() else { throw ProviderError.signedOut }
+        var resp = try await requestUsage(auth)
+        if resp.status == 401 {
+            if let refreshed = try? await refresh(from: auth) {
+                resp = try await requestUsage(refreshed)
+            }
+        }
+        guard resp.status == 200 else {
+            if resp.status == 429 {
+                throw ProviderError.rateLimited(retryAfter: SimpleHTTP.retryAfter(resp.headers))
+            }
+            throw ProviderError.http(resp.status, resp.bodySnippet)
+        }
+        return try Self.parseUsage(resp.data, fetchedAt: Date())
+    }
+
+    private func requestUsage(_ auth: CodexAuth) async throws -> HTTPResponse {
+        var headers: [String: String] = [
+            "Authorization": "Bearer \(auth.accessToken)",
+            "Accept": "application/json",
+            "originator": "Codex Desktop",
+        ]
+        if let accountID = auth.accountID {
+            headers["chatgpt-account-id"] = accountID
+        }
+        return try await SimpleHTTP.request(method: "GET", url: usageURL, headers: headers)
+    }
+
+    /// OpenAI's refresh endpoint takes a JSON body (not form-encoded) and returns
+    /// no expires_in — the CLI re-reads auth.json, so persist the rotation.
+    private func refresh(from auth: CodexAuth) async throws -> CodexAuth {
+        guard let refreshToken = auth.refreshToken else { throw ProviderError.signedOut }
+        let body = try JSONSerialization.data(withJSONObject: [
+            "client_id": clientID,
+            "grant_type": "refresh_token",
+            "refresh_token": refreshToken,
+        ])
+        let resp = try await SimpleHTTP.request(method: "POST", url: tokenURL, headers: [
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+        ], body: body)
+        guard resp.status == 200,
+              let obj = try? JSONSerialization.jsonObject(with: resp.data) as? [String: Any],
+              let access = obj["access_token"] as? String
+        else {
+            throw ProviderError.http(resp.status, "token refresh failed \(resp.bodySnippet)")
+        }
+        let newRefresh = obj["refresh_token"] as? String ?? refreshToken
+        let newID = obj["id_token"] as? String ?? auth.idToken
+        auth.persist(access: access, refresh: newRefresh, idToken: newID)
+        return CodexAuth(
+            accessToken: access,
+            accountID: auth.accountID,
+            refreshToken: newRefresh,
+            idToken: newID,
+            fileURL: auth.fileURL,
+            raw: auth.raw
+        )
+    }
+
+    static func parseUsage(_ data: Data, fetchedAt: Date) throws -> [WindowSnapshot] {
+        guard let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            throw ProviderError.parse("usage response is not JSON")
+        }
+        let rateLimit = obj["rate_limit"] as? [String: Any]
+        var windows: [WindowSnapshot] = []
+        for (key, kind) in [("primary_window", WindowKind.session), ("secondary_window", WindowKind.weekly)] {
+            guard let w = rateLimit?[key] as? [String: Any],
+                  let used = JSONNum.double(w["used_percent"])
+            else { continue }
+            let resetsAt: Date?
+            if let ts = JSONNum.double(w["reset_at"]) {
+                resetsAt = Date(timeIntervalSince1970: ts)
+            } else if let after = JSONNum.double(w["reset_after_seconds"]) {
+                resetsAt = fetchedAt.addingTimeInterval(after)
+            } else {
+                resetsAt = nil
+            }
+            windows.append(WindowSnapshot(
+                kind: kind,
+                utilization: used,
+                resetsAt: resetsAt,
+                windowSeconds: JSONNum.double(w["limit_window_seconds"]),
+                fetchedAt: fetchedAt
+            ))
+        }
+        guard !windows.isEmpty else {
+            throw ProviderError.parse("no rate limit windows in response")
+        }
+        return windows
+    }
+}
