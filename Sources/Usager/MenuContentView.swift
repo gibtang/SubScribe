@@ -139,6 +139,8 @@ struct ZaiKeySetupView: View {
     let store: UsageStore
     @State private var keyText = ""
     @State private var reveal = false
+    @State private var isValidating = false
+    @State private var validationError: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -159,16 +161,36 @@ struct ZaiKeySetupView: View {
                 }
                 .buttonStyle(.borderless)
                 .font(.caption)
-                Button("Save") {
+                Button(isValidating ? "Validating…" : "Save") {
                     let trimmed = keyText.trimmingCharacters(in: .whitespacesAndNewlines)
-                    guard !trimmed.isEmpty else { return }
-                    ZaiKeyStore.save(trimmed)
-                    keyText = ""
-                    Task { await store.refresh(id: provider.id) }
+                    guard !trimmed.isEmpty, !isValidating else { return }
+                    isValidating = true
+                    validationError = nil
+                    Task {
+                        // Ping the API with the candidate key first; only store
+                        // keys the endpoint accepts, so a typo can't clobber a
+                        // working key.
+                        do {
+                            try await ZaiUsageSource().validate(trimmed)
+                            ZaiKeyStore.save(trimmed)
+                            keyText = ""
+                            await store.refresh(id: provider.id)
+                        } catch let error as ProviderError {
+                            validationError = error.displayMessage
+                        } catch {
+                            validationError = "\(error)"
+                        }
+                        isValidating = false
+                    }
                 }
                 .buttonStyle(.borderless)
                 .font(.caption)
-                .disabled(keyText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                .disabled(keyText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isValidating)
+            }
+            if let validationError {
+                Text("Key rejected: \(validationError)")
+                    .font(.caption2)
+                    .foregroundStyle(.red)
             }
             Text("From z.ai → Manage API keys · stored in Keychain")
                 .font(.caption2)

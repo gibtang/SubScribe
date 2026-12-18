@@ -37,6 +37,16 @@ public actor ZaiUsageSource: ProviderSource {
 
     public func fetch() async throws -> [WindowSnapshot] {
         guard let key = ZaiKeyStore.load(), !key.isEmpty else { throw ProviderError.signedOut }
+        return try await fetch(with: key)
+    }
+
+    /// Pings the quota endpoint with a candidate key WITHOUT storing it —
+    /// the Save flow only persists keys the API accepts.
+    public func validate(_ candidate: String) async throws {
+        _ = try await fetch(with: candidate)
+    }
+
+    private func fetch(with key: String) async throws -> [WindowSnapshot] {
         // Z.ai's current contract sends the raw key with no Bearer prefix; older
         // clients documented Bearer. Try raw, fall back to Bearer once.
         var resp = try await requestUsage(key: key, bearer: false)
