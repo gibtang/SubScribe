@@ -13,7 +13,7 @@ final class UsageStore: ObservableObject {
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        let list: [any ProviderSource] = [ClaudeUsageSource(), CodexUsageSource()]
+        let list: [any ProviderSource] = [ClaudeUsageSource(), CodexUsageSource(), ZaiUsageSource()]
         var map: [String: any ProviderSource] = [:]
         for source in list { map[source.id] = source }
         sources = map

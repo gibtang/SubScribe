@@ -10,7 +10,7 @@ struct MenuContentView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             ForEach(store.providers) { provider in
-                ProviderRow(provider: provider)
+                ProviderRow(provider: provider, store: store)
             }
             Divider()
             Toggle("Launch at login", isOn: launchBinding)
@@ -69,6 +69,7 @@ struct MenuContentView: View {
 
 struct ProviderRow: View {
     let provider: ProviderState
+    let store: UsageStore
 
     var body: some View {
         HStack(alignment: .center, spacing: 12) {
@@ -79,13 +80,17 @@ struct ProviderRow: View {
                     .help(provider.name)
                 switch provider.status {
                 case .signedOut:
-                    let line = "Not signed in — open \(cliHint) to log in"
-                    Text(line)
-                        .font(.system(size: 12))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(3)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .help(line)
+                    if provider.id == "zai" {
+                        ZaiKeySetupView(provider: provider, store: store)
+                    } else {
+                        let line = "Not signed in — open \(cliHint) to log in"
+                        Text(line)
+                            .font(.system(size: 12))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(3)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .help(line)
+                    }
                 case .failed(let message) where provider.windows.isEmpty:
                     Text(message)
                         .font(.system(size: 12))
@@ -124,5 +129,50 @@ struct ProviderRow: View {
 
     private var cliHint: String {
         provider.id == "claude" ? "Claude Code" : "Codex"
+    }
+}
+
+/// Inline key entry for Z.ai: paste the GLM Coding Plan key, saved to Keychain.
+/// Password inputs always get a show/hide toggle.
+struct ZaiKeySetupView: View {
+    let provider: ProviderState
+    let store: UsageStore
+    @State private var keyText = ""
+    @State private var reveal = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("GLM Coding Plan API key")
+                .font(.system(size: 12, weight: .medium))
+            HStack(spacing: 6) {
+                Group {
+                    if reveal {
+                        TextField("id.secret", text: $keyText)
+                    } else {
+                        SecureField("id.secret", text: $keyText)
+                    }
+                }
+                .textFieldStyle(.roundedBorder)
+                .font(.system(size: 11))
+                Button(reveal ? "Hide" : "Show") {
+                    reveal.toggle()
+                }
+                .buttonStyle(.borderless)
+                .font(.caption)
+                Button("Save") {
+                    let trimmed = keyText.trimmingCharacters(in: .whitespacesAndNewlines)
+                    guard !trimmed.isEmpty else { return }
+                    ZaiKeyStore.save(trimmed)
+                    keyText = ""
+                    Task { await store.refresh(id: provider.id) }
+                }
+                .buttonStyle(.borderless)
+                .font(.caption)
+                .disabled(keyText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
+            Text("From z.ai → Manage API keys · stored in Keychain")
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+        }
     }
 }

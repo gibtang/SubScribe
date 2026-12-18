@@ -52,7 +52,11 @@ struct RingView: View {
                     with: .color(provider.badgeColor)
                 )
             }
-            if let logo = ProviderLogoImage.image(for: provider.id) {
+            if provider.id == "zai" {
+                Text("Z")
+                    .font(.system(size: 15, weight: .bold))
+                    .foregroundStyle(.white)
+            } else if let logo = ProviderLogoImage.image(for: provider.id) {
                 Image(nsImage: logo)
                     .resizable()
                     .interpolation(.high)
@@ -85,11 +89,16 @@ enum ProviderLogoImage {
 }
 
 extension ProviderState {
-    /// Anthropic clay #D97757 / OpenAI dark-icon near-black #161616.
+    /// Anthropic clay #D97757 / Zhipu blue / OpenAI dark-icon near-black #161616.
     var badgeColor: Color {
-        id == "claude"
-            ? Color(red: 0.851, green: 0.467, blue: 0.341)
-            : Color(red: 0.086, green: 0.086, blue: 0.086)
+        switch id {
+        case "claude":
+            return Color(red: 0.851, green: 0.467, blue: 0.341)
+        case "zai":
+            return Color(red: 0.16, green: 0.45, blue: 0.94)
+        default:
+            return Color(red: 0.086, green: 0.086, blue: 0.086)
+        }
     }
 }
 

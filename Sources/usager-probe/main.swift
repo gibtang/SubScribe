@@ -28,6 +28,7 @@ func say(_ text: String) {
 let providers: [(String, any ProviderSource)] = [
     ("claude", ClaudeUsageSource()),
     ("codex", CodexUsageSource()),
+    ("zai", ZaiUsageSource()),
 ]
 let args = Set(CommandLine.arguments.dropFirst())
 if args.contains("shape") {

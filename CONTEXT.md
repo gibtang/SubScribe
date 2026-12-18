@@ -16,6 +16,10 @@ _Avoid_: Anthropic, clock code
 OpenAI's Codex subscription meter.
 _Avoid_: GPT, ChatGPT, OpenAI
 
+**Z.ai**:
+Zhipu's GLM Coding Plan meter, authenticated by a Coding Plan API key.
+_Avoid_: Zac, GLM, ZCode, Zhipu
+
 **Usage Window**:
 A recurring quota period on a Provider, tracked by its Utilization and Reset Time. Each Provider has two: the Session Window and the Weekly Window.
 _Avoid_: limit, rate limit, cycle
