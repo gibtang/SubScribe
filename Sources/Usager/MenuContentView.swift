@@ -4,10 +4,36 @@ import UsagerCore
 
 struct MenuContentView: View {
     @ObservedObject var store: UsageStore
+    @ObservedObject var licensing: LicensingService
     @State private var launchOn = LaunchAtLogin.isEnabled
     @State private var launchError: String?
 
     var body: some View {
+        if licensing.state == .trialExpired {
+            VStack(alignment: .leading, spacing: 16) {
+                UnlockView(licensing: licensing)
+                HStack {
+                    Spacer()
+                    Button("Quit") {
+                        NSApp.terminate(nil)
+                    }
+                    .keyboardShortcut("q", modifiers: .command)
+                    .buttonStyle(.borderless)
+                    .font(.subheadline)
+                }
+            }
+            .padding(16)
+            .frame(width: 360)
+            .background(.ultraThinMaterial)
+            .onAppear {
+                Task { await store.refreshOnOpen() }
+            }
+        } else {
+            licensedBody
+        }
+    }
+
+    private var licensedBody: some View {
         VStack(alignment: .leading, spacing: 12) {
             ForEach(store.providers) { provider in
                 ProviderRow(provider: provider, store: store)
@@ -21,6 +47,18 @@ struct MenuContentView: View {
                 Text(launchError)
                     .font(.caption)
                     .foregroundStyle(.red)
+            }
+            if case .trial(let daysLeft) = licensing.state {
+                HStack(spacing: 6) {
+                    Text("Trial · \(daysLeft) day\(daysLeft == 1 ? "" : "s") left")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Button("Buy") {
+                        NSWorkspace.shared.open(LicensingService.checkoutURL)
+                    }
+                    .buttonStyle(.borderless)
+                    .font(.caption)
+                }
             }
             HStack {
                 Text(lastUpdatedText)

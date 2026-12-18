@@ -20,6 +20,18 @@ _Avoid_: GPT, ChatGPT, OpenAI
 Zhipu's GLM Coding Plan meter, authenticated by a Coding Plan API key.
 _Avoid_: Zac, GLM, ZCode, Zhipu
 
+**Channel**:
+A distribution route with its own licensing mechanics: Direct (license key), App Store (Unlock purchase), or Setapp (active subscription).
+_Avoid_: store, platform, flavor
+
+**Trial**:
+The 30-day full-feature evaluation period on the Direct and App Store channels, tracked from first launch.
+_Avoid_: demo, free version
+
+**License**:
+Proof of purchase on the Direct channel: a key activated once online, with the activation cached on device and revalidated in the background. Grant is lifetime, minor updates included, up to 5 personal Macs.
+_Avoid_: DRM, serial, activation (activation is the act, License is the grant)
+
 **Usage Window**:
 A recurring quota period on a Provider, tracked by its Utilization and Reset Time. Each Provider has two: the Session Window and the Weekly Window.
 _Avoid_: limit, rate limit, cycle

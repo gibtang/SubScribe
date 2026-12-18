@@ -43,6 +43,25 @@ if args.contains("usage-test") {
     print(await ClaudeDiagnostics.usageTest())
     exit(0)
 }
+if args.contains("license-state") {
+    await MainActor.run {
+        let licensing = LicensingService()
+        switch licensing.state {
+        case .trial(let days): print("trial · \(days) days left")
+        case .trialExpired: print("trialExpired")
+        case .licensed: print("licensed")
+        }
+    }
+    exit(0)
+}
+if let idx = CommandLine.arguments.firstIndex(of: "set-trial-start"), CommandLine.arguments.count > idx + 1,
+   let days = Int(CommandLine.arguments[idx + 1]) {
+    await MainActor.run {
+        LicensingService().setTrialStart(daysAgo: days)
+    }
+    print("trial start set to \(days) days ago")
+    exit(0)
+}
 if args.contains("claude-raw") {
     // Raw OAuth usage payload — shows resets_at values, never the token.
     print(await ClaudeDiagnostics.oauthUsageRaw())
