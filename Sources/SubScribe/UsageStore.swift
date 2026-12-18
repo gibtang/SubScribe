@@ -20,7 +20,10 @@ final class UsageStore: ObservableObject {
     /// Rebuilds the provider list: base providers plus any additional Claude
     /// sign-ins discovered in the Keychain (prompt-free). Keeps existing state.
     private func syncProviderList() {
-        var list: [any ProviderSource] = [ClaudeUsageSource(), CodexUsageSource(), ZaiUsageSource()]
+        var list: [any ProviderSource] = [
+            ClaudeUsageSource(), CodexUsageSource(), ZaiUsageSource(),
+            OpenRouterUsageSource(), DataForSEOUsageSource(),
+        ]
         let extras = Discovery.claudeServices().filter { $0 != Discovery.claudeService }
         for (index, service) in extras.enumerated() {
             list.append(ClaudeUsageSource(service: service, displayName: "Claude \(index + 2)"))
@@ -70,8 +73,17 @@ final class UsageStore: ObservableObject {
         else { return }
         if let blocked = blockedUntil(id), Date() < blocked { return }
         do {
+            if let credits = try await source.fetchCredits() {
+                providers[index].credits = credits
+                providers[index].windows = []
+                providers[index].status = .ok
+                providers[index].lastChecked = Date()
+                setBlocked(id, until: nil)
+                return
+            }
             let windows = try await source.fetch()
             providers[index].windows = windows
+            providers[index].credits = nil
             providers[index].status = .ok
             providers[index].lastChecked = Date()
             providers[index].account = await source.accountIdentity()
@@ -100,6 +112,8 @@ final class UsageStore: ObservableObject {
 
     /// Tightest Utilization across every visible window — drives the idle icon.
     var worstUtilization: Double? {
-        providers.flatMap(\.windows).map(\.utilization).max()
+        let windows = providers.flatMap(\.windows).map(\.utilization)
+        let credits = providers.compactMap(\.credits).compactMap(\.utilization)
+        return (windows + credits).max()
     }
 }

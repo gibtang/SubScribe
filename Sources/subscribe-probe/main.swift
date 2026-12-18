@@ -29,6 +29,8 @@ let providers: [(String, any ProviderSource)] = [
     ("claude", ClaudeUsageSource()),
     ("codex", CodexUsageSource()),
     ("zai", ZaiUsageSource()),
+    ("openrouter", OpenRouterUsageSource()),
+    ("dataforseo", DataForSEOUsageSource()),
 ]
 let args = Set(CommandLine.arguments.dropFirst())
 if args.contains("shape") {
@@ -124,6 +126,15 @@ for (_, source) in selected {
     print("\(blue)📊 fetching \(source.name)…\(reset)")
     let t0 = Date()
     do {
+        if let credits = try await source.fetchCredits() {
+            let ms = Int(Date().timeIntervalSince(t0) * 1000)
+            print("\(green)✓ \(source.name)\(reset) \(dim)(\(ms)ms)\(reset)")
+            let line = credits.total != nil
+                ? String(format: "$%.2f of $%.2f used", credits.used, credits.total ?? 0)
+                : String(format: "Balance $%.2f", credits.used)
+            print("   credits: \(line)")
+            continue
+        }
         let windows = try await source.fetch()
         let ms = Int(Date().timeIntervalSince(t0) * 1000)
         print("\(green)✓ \(source.name)\(reset) \(dim)(\(ms)ms)\(reset)")

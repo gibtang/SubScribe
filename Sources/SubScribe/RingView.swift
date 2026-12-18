@@ -10,11 +10,37 @@ struct RingView: View {
 
     var body: some View {
         ZStack {
-            ring(provider.windows.first { $0.kind == .session }, diameter: 40)
-            ring(provider.windows.first { $0.kind == .weekly }, diameter: 58)
+            if let credits = provider.credits {
+                // Credit providers: one ring over the grant, if a total exists.
+                creditRing(credits, diameter: 58)
+            } else {
+                ring(provider.windows.first { $0.kind == .session }, diameter: 40)
+                ring(provider.windows.first { $0.kind == .weekly }, diameter: 58)
+            }
             badge
         }
         .frame(width: Self.side, height: Self.side)
+    }
+
+    private func creditRing(_ credits: CreditBalance, diameter: CGFloat) -> some View {
+        ZStack {
+            Circle()
+                .stroke(Color.primary.opacity(0.12), lineWidth: 5)
+            if let utilization = credits.utilization {
+                Circle()
+                    .trim(from: 0, to: min(max(utilization / 100, 0), 1))
+                    .stroke(
+                        StatusIconRenderer.color(for: utilization),
+                        style: StrokeStyle(lineWidth: 5, lineCap: .round)
+                    )
+                    .rotationEffect(.degrees(-90))
+                    .animation(
+                        reduceMotion ? nil : .spring(response: 0.6, dampingFraction: 0.85),
+                        value: utilization
+                    )
+            }
+        }
+        .frame(width: diameter, height: diameter)
     }
 
     /// A missing window is skipped silently (no track, no fill).
@@ -55,7 +81,12 @@ struct RingView: View {
                     .frame(width: 32, height: 32)
                 Canvas { context, size in
                     let center = CGPoint(x: size.width / 2, y: size.height / 2)
-                    ProviderLogo.forID(provider.id).draw(in: context, center: center, size: 24, color: .white)
+                    context.draw(
+                        Text(String(provider.name.prefix(1)))
+                            .font(.system(size: 15, weight: .bold))
+                            .foregroundColor(.white),
+                        at: center
+                    )
                 }
                 .frame(width: 32, height: 32)
             }

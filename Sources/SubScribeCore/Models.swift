@@ -50,14 +50,44 @@ public struct ProviderState: Identifiable, Sendable, Equatable {
     public var lastChecked: Date?
     /// Email + plan from the provider's own tokens, when it carries them.
     public var account: AccountIdentity?
+    /// Prepaid balance, for credit-based providers (no Usage Windows).
+    public var credits: CreditBalance?
 
-    public init(id: String, name: String, windows: [WindowSnapshot] = [], status: ProviderStatus = .checking, lastChecked: Date? = nil, account: AccountIdentity? = nil) {
+    public init(id: String, name: String, windows: [WindowSnapshot] = [], status: ProviderStatus = .checking, lastChecked: Date? = nil, account: AccountIdentity? = nil, credits: CreditBalance? = nil) {
         self.id = id
         self.name = name
         self.windows = windows
         self.status = status
         self.lastChecked = lastChecked
         self.account = account
+        self.credits = credits
+    }
+}
+
+/// A prepaid allowance that depletes as used and never resets — OpenRouter
+/// credits, DataForSEO funds. Displayed as remaining + used-of-total.
+public struct CreditBalance: Sendable, Equatable {
+    /// Amount already spent, in `currency` units.
+    public let used: Double
+    /// Total ever granted; nil for pure pay-as-you-go balances.
+    public let total: Double?
+    public let currency: String
+
+    public init(used: Double, total: Double?, currency: String = "USD") {
+        self.used = used
+        self.total = total
+        self.currency = currency
+    }
+
+    /// Percent of the grant consumed; nil without a total.
+    public var utilization: Double? {
+        guard let total, total > 0 else { return nil }
+        return min(max(used / total, 0), 1) * 100
+    }
+
+    public var remaining: Double? {
+        guard let total else { return nil }
+        return max(total - used, 0)
     }
 }
 
@@ -116,8 +146,11 @@ public protocol ProviderSource: Sendable {
     func fetch() async throws -> [WindowSnapshot]
     /// Optional: account email + plan from the provider's own tokens.
     func accountIdentity() async -> AccountIdentity?
+    /// Optional: prepaid balance instead of Usage Windows (credit providers).
+    func fetchCredits() async throws -> CreditBalance?
 }
 
 extension ProviderSource {
     public func accountIdentity() async -> AccountIdentity? { nil }
+    public func fetchCredits() async throws -> CreditBalance? { nil }
 }

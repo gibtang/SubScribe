@@ -95,6 +95,18 @@ enum Fmt {
         }
     }
 
+    /// "Credits · $8.40 of $10.00 used · $1.60 left" or "Balance $8.40".
+    static func creditLine(_ credits: CreditBalance) -> String {
+        let currency = credits.currency == "USD" ? "$" : "\(credits.currency) "
+        let used = String(format: "%.2f", credits.used)
+        if let total = credits.total {
+            let totalText = String(format: "%.2f", total)
+            let left = credits.remaining.map { String(format: "%.2f", $0) } ?? "0"
+            return "\(currency)\(used) of \(currency)\(totalText) used · \(currency)\(left) left"
+        }
+        return "Balance \(currency)\(used)"
+    }
+
     /// "Session 40% used · resets in 3h 12m" — or "limit reached" at 100%.
     static func windowLine(_ window: WindowSnapshot) -> String {
         let kind = window.kind.displayName

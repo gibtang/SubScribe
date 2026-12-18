@@ -167,8 +167,8 @@ struct ProviderRow: View {
                 }
                 switch provider.status {
                 case .signedOut:
-                    if provider.id == "zai" {
-                        ZaiKeySetupView(provider: provider, store: store)
+                    if let keySpec = Self.keySetupSpecs[provider.id] {
+                        KeySetupView(provider: provider, store: store, spec: keySpec)
                     } else {
                         statusText("Not signed in — open \(cliHint) to log in")
                         if provider.id == "claude" {
@@ -178,6 +178,13 @@ struct ProviderRow: View {
                 case .failed(let message) where provider.windows.isEmpty:
                     statusText(message)
                 default:
+                    if let credits = provider.credits {
+                        let line = Fmt.creditLine(credits)
+                        Text(line)
+                            .font(.subheadline)
+                            .monospacedDigit()
+                            .help(line)
+                    }
                     ForEach(provider.windows) { window in
                         let line = Fmt.windowLine(window)
                         Text(line)
@@ -228,6 +235,18 @@ struct ProviderRow: View {
     private var cliHint: String {
         provider.id == "claude" ? "Claude Code" : "Codex"
     }
+
+    /// Paste-a-key providers and what their key looks like.
+    static let keySetupSpecs: [String: KeySetupSpec] = [
+        "zai": KeySetupSpec(placeholder: "GLM Coding Plan key (id.secret)", hint: "From z.ai → Manage API keys · stored in Keychain"),
+        "openrouter": KeySetupSpec(placeholder: "sk-or-v1-…", hint: "From openrouter.ai/keys · stored in Keychain"),
+        "dataforseo": KeySetupSpec(placeholder: "login:password", hint: "From dataforseo.com → API access · stored in Keychain"),
+    ]
+}
+
+struct KeySetupSpec {
+    let placeholder: String
+    let hint: String
 }
 
 /// Opt-in browser sign-in for Claude, with full disclosure before enabling:
@@ -288,11 +307,12 @@ struct BrowserFallbackSection: View {
     }
 }
 
-/// Inline key entry for Z.ai: paste the GLM Coding Plan key, saved to Keychain.
-/// Password inputs always get a show/hide toggle.
-struct ZaiKeySetupView: View {
+/// Inline paste-a-key entry, saved to Keychain only after the provider's API
+/// accepts it. Password inputs always get a show/hide toggle.
+struct KeySetupView: View {
     let provider: ProviderState
     let store: UsageStore
+    let spec: KeySetupSpec
     @State private var keyText = ""
     @State private var reveal = false
     @State private var isValidating = false
@@ -300,14 +320,14 @@ struct ZaiKeySetupView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("GLM Coding Plan API key")
+            Text("\(provider.name) API key")
                 .font(.subheadline.weight(.medium))
             HStack(spacing: 6) {
                 Group {
                     if reveal {
-                        TextField("id.secret", text: $keyText)
+                        TextField(spec.placeholder, text: $keyText)
                     } else {
-                        SecureField("id.secret", text: $keyText)
+                        SecureField(spec.placeholder, text: $keyText)
                     }
                 }
                 .textFieldStyle(.roundedBorder)
@@ -323,12 +343,12 @@ struct ZaiKeySetupView: View {
                     isValidating = true
                     validationError = nil
                     Task {
-                        // Ping the API with the candidate key first; only store
-                        // keys the endpoint accepts, so a typo can't clobber a
-                        // working key.
+                        // Ping the provider with the candidate key first; only
+                        // store keys the API accepts, so a typo can't clobber a
+                        // working one.
                         do {
-                            try await ZaiUsageSource().validate(trimmed)
-                            ZaiKeyStore.save(trimmed)
+                            try await Self.validate(provider.id, key: trimmed)
+                            Self.persist(provider.id, key: trimmed)
                             keyText = ""
                             await store.refresh(id: provider.id)
                         } catch let error as ProviderError {
@@ -348,9 +368,30 @@ struct ZaiKeySetupView: View {
                     .font(.caption)
                     .foregroundStyle(.red)
             }
-            Text("From z.ai → Manage API keys · stored in Keychain")
+            Text(spec.hint)
                 .font(.caption2)
                 .foregroundStyle(.secondary)
+        }
+    }
+
+    static func validate(_ providerID: String, key: String) async throws {
+        switch providerID {
+        case "zai":
+            try await ZaiUsageSource().validate(key)
+        case "openrouter":
+            _ = try await OpenRouterUsageSource().fetchCredits(key: key)
+        case "dataforseo":
+            _ = try await DataForSEOUsageSource().fetchCredits(key: key)
+        default:
+            throw ProviderError.parse("unknown provider \(providerID)")
+        }
+    }
+
+    static func persist(_ providerID: String, key: String) {
+        if providerID == "zai" {
+            ZaiKeyStore.save(key)
+        } else {
+            APIKeyStore.save(providerID, key)
         }
     }
 }
