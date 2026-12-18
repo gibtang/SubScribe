@@ -39,14 +39,24 @@ struct RingView: View {
 
                 ring(provider.windows.first { $0.kind == .weekly }, radius: size.width / 2 - 3, width: 5)
                 ring(provider.windows.first { $0.kind == .session }, radius: size.width / 2 - 12, width: 5)
+
+                // Brand badge: clay disc (Anthropic) / near-black disc (OpenAI dark icon).
+                let badgeRadius: CGFloat = 16
+                context.fill(
+                    Path(ellipseIn: CGRect(
+                        x: center.x - badgeRadius,
+                        y: center.y - badgeRadius,
+                        width: badgeRadius * 2,
+                        height: badgeRadius * 2
+                    )),
+                    with: .color(provider.badgeColor)
+                )
             }
             if let logo = ProviderLogoImage.image(for: provider.id) {
                 Image(nsImage: logo)
                     .resizable()
                     .interpolation(.high)
-                    .renderingMode(.template)
-                    .foregroundStyle(Color.primary)
-                    .frame(width: 22.5, height: 22.5)
+                    .frame(width: 17, height: 17)
             } else {
                 Canvas { context, size in
                     let center = CGPoint(x: size.width / 2, y: size.height / 2)
@@ -68,9 +78,18 @@ enum ProviderLogoImage {
         guard let url = Bundle.module.url(forResource: name, withExtension: "svg"),
               let image = NSImage(contentsOf: url)
         else { return nil }
-        image.isTemplate = true
+        // Glyphs carry their own brand color (cream on clay / white on black).
         cache[name] = image
         return image
+    }
+}
+
+extension ProviderState {
+    /// Anthropic clay #D97757 / OpenAI dark-icon near-black #161616.
+    var badgeColor: Color {
+        id == "claude"
+            ? Color(red: 0.851, green: 0.467, blue: 0.341)
+            : Color(red: 0.086, green: 0.086, blue: 0.086)
     }
 }
 
