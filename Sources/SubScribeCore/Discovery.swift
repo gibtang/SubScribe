@@ -26,32 +26,6 @@ extension Keychain {
         return SecItemCopyMatching(query as CFDictionary, nil) == errSecSuccess
     }
 
-    enum SafeStorageRead {
-        case password(Data)
-        case refused
-        case missing
-    }
-
-    /// Reads a browser's "<Name> Safe Storage" item. Non-interactive reads
-    /// fail fast instead of prompting; interactive ones let macOS ask once.
-    static func readSafeStorage(service: String, interactive: Bool) -> SafeStorageRead {
-        var query: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: service,
-            kSecReturnData as String: true,
-        ]
-        if !interactive {
-            query[kSecUseAuthenticationUI as String] = kSecUseAuthenticationUIFail
-        }
-        var item: CFTypeRef?
-        let status = SecItemCopyMatching(query as CFDictionary, &item)
-        if status == errSecSuccess, let data = item as? Data {
-            return .password(data)
-        }
-        if status == errSecItemNotFound { return .missing }
-        return .refused
-    }
-
     /// Generic-password services with the given prefix, attributes only.
     public static func services(prefix: String) -> [String] {
         let query: [String: Any] = [

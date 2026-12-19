@@ -111,35 +111,6 @@ if args.contains("unified-test") {
     print(await ClaudeDiagnostics.unifiedHeaderTest())
     exit(0)
 }
-if args.contains("web-scan") {
-    // Which browsers hold a claude.ai cookie jar (file existence only).
-    let names = ClaudeWebSession.detectedNames()
-    print(names.isEmpty ? "no claude.ai cookie jars found" : names.joined(separator: ", "))
-    exit(0)
-}
-if args.contains("web-debug") {
-    print(await ClaudeWebSession.debugDescription())
-    exit(0)
-}
-if args.contains("web-authorize") {
-    // Interactive: macOS prompts once per browser for its Safe Storage key.
-    print(ClaudeWebSession.authorize() ? "✓ browser sign-in authorized" : "✗ no usable claude.ai browser sign-in found")
-    exit(0)
-}
-if args.contains("web-claude") {
-    // Reads the browser sessionKey and fetches claude.ai usage; never prints cookie values.
-    do {
-        let usage = try await ClaudeWebSession.fetch()
-        print("source: browser · \(usage.identity.label ?? "unknown account")")
-        for window in usage.windows {
-            print("   \(window.kind.displayName): \(String(format: "%.1f", window.utilization))% used · resets \(window.resetsAt.map { ISO8601DateFormatter().string(from: $0) } ?? "unknown")")
-        }
-    } catch let error as ProviderError {
-        print("✗ web session: \(error.displayMessage)")
-        exit(1)
-    }
-    exit(0)
-}
 if args.contains("discover") {
     // Prompt-free scan of which tools are signed in on this Mac.
     for finding in Discovery.scan() {

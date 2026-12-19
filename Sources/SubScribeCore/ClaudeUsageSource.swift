@@ -120,12 +120,8 @@ public actor ClaudeUsageSource: ProviderSource {
         name = "Claude"
     }
 
-    /// Identity from the browser fallback, when it was the last working path.
-    private var webIdentity: AccountIdentity?
-
     /// Email from the access token's own claims, when it carries one.
     public func accountIdentity() async -> AccountIdentity? {
-        if let webIdentity { return webIdentity }
         guard let raw = try? Keychain.read(service: keychainService),
               let cred = ClaudeCred(raw: raw),
               let claims = JWT.payload(cred.accessToken),
@@ -145,12 +141,6 @@ public actor ClaudeUsageSource: ProviderSource {
            let raw = ClaudeCredentialInspector.readRaw(service: managedKeyService),
            let key = String(data: raw, encoding: .utf8), key.hasPrefix("sk-ant-") {
             return try await fetchWithManagedKey(key)
-        }
-        // 3. Opt-in browser fallback: the claude.ai sign-in a browser holds.
-        if BrowserFallback.isEnabled {
-            let web = try await ClaudeWebSession.fetch()
-            webIdentity = web.identity
-            return web.windows
         }
         throw ProviderError.signedOut
     }

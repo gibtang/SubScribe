@@ -57,7 +57,11 @@ PLIST
 
 echo -e "${BLUE}📊 [3/4] Signing…${NC}"
 # Developer ID when the certificate is installed; ad-hoc for local dev.
-# `|| true` — an empty result must fall through to ad-hoc, not fail under pipefail.
+# NOTE: Apple Development certs must NOT be used here — Gatekeeper flags a
+# standalone dev-signed bundle (no provisioning/notarization) as MALWARE and
+# trashes it. Ad-hoc builds launch fine; they just re-prompt Keychain grants
+# each rebuild, which the Developer ID cert (stable identity) fixes for good.
+# `|| true` — an empty result must fall through, not fail under pipefail.
 IDENTITY=$(security find-identity -v -p codesigning 2>/dev/null | grep "Developer ID Application" | head -1 | sed -n 's/.*"\(.*\)".*/\1/p' || true)
 NOTARY_PROFILE=subscribe-notary
 if [ -n "$IDENTITY" ]; then

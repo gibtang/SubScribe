@@ -230,9 +230,6 @@ struct ProviderRow: View {
                         KeySetupView(provider: provider, store: store, spec: keySpec, instance: Self.instanceName(provider.id))
                     } else {
                         statusText("Not signed in — open \(cliHint) to log in")
-                        if provider.id == "claude" {
-                            BrowserFallbackSection(store: store)
-                        }
                     }
                 case .failed(let message) where provider.windows.isEmpty:
                     statusText(message)
@@ -329,64 +326,6 @@ extension ProviderRow {
     static func instanceName(_ id: String) -> String {
         let parts = id.split(separator: ".", maxSplits: 1)
         return parts.count > 1 ? String(parts[1]) : "default"
-    }
-}
-
-/// Opt-in browser sign-in for Claude, with full disclosure before enabling:
-/// what is read, from where, and the one-time macOS prompts it triggers.
-struct BrowserFallbackSection: View {
-    let store: UsageStore
-    @State private var expanded = false
-    @State private var enabled = BrowserFallback.isEnabled
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            if enabled {
-                HStack(spacing: 5) {
-                    Image(systemName: "globe")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    Text("Using browser sign-in (claude.ai)")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    Button("Turn off") {
-                        BrowserFallback.isEnabled = false
-                        enabled = false
-                        Task { await store.refresh(id: "claude") }
-                    }
-                    .buttonStyle(.borderless)
-                    .font(.caption)
-                }
-            } else if expanded {
-                Text("Reads the claude.ai session cookie from the Claude app or a browser (Chrome, Edge, Brave, Arc, Vivaldi, Firefox). Enabling asks macOS once for permission to read that browser's data and its Safe Storage keychain item — macOS will show those prompts when you press Enable. Cookies stay in memory and are sent nowhere but claude.ai. Works while Claude Code is not signed in.")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                HStack(spacing: 8) {
-                    Button("Enable") {
-                        // Prompts now, while the user just read the disclosure —
-                        // not later from a background refresh.
-                        _ = ClaudeWebSession.authorize()
-                        BrowserFallback.isEnabled = true
-                        enabled = true
-                        Task { await store.refresh(id: "claude") }
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.small)
-                    Button("Cancel") {
-                        expanded = false
-                    }
-                    .buttonStyle(.borderless)
-                    .controlSize(.small)
-                }
-            } else {
-                Button("Use browser sign-in instead…") {
-                    expanded = true
-                }
-                .buttonStyle(.borderless)
-                .font(.caption)
-            }
-        }
     }
 }
 
