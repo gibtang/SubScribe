@@ -48,6 +48,7 @@ struct ProviderSettingsRow: View {
     let onToggle: () -> Void
     @State private var testing = false
     @State private var testResult: String?
+    @State private var pendingOff = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -85,11 +86,17 @@ struct ProviderSettingsRow: View {
             Toggle("", isOn: Binding(
                 get: { store.isEnabled(provider.id) },
                 set: { on in
-                    store.setEnabled(provider.id, on)
-                    // On + nothing to read: open the row so the next thing
-                    // seen is how to sign in, not a spinner that errors.
-                    if on, provider.windows.isEmpty, provider.credits == nil, provider.status != .ok {
-                        onToggle()
+                    if on {
+                        store.setEnabled(provider.id, true)
+                        // On + nothing to read: open the row so the next thing
+                        // seen is how to sign in, not a spinner that errors.
+                        if provider.windows.isEmpty, provider.credits == nil, provider.status != .ok {
+                            onToggle()
+                        }
+                    } else {
+                        // Disable is confirmed, never instant: the dropdown is
+                        // the product surface, and keys may be involved.
+                        pendingOff = true
                     }
                 }
             ))
@@ -97,6 +104,21 @@ struct ProviderSettingsRow: View {
             .controlSize(.mini)
             .labelsHidden()
             .help("Show in the menu bar dropdown")
+        }
+        .confirmationDialog(
+            "Remove \(provider.name) from the menu bar?",
+            isPresented: $pendingOff,
+            titleVisibility: .visible
+        ) {
+            Button("Remove from Menu Bar", role: .destructive) {
+                store.setEnabled(provider.id, false)
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            let hasKey = ProviderRow.keySetupSpecs[ProviderRow.baseID(provider.id)] != nil
+            return Text(hasKey
+                ? "It stops appearing in the dropdown; its saved key stays in your Keychain. Re-enable anytime."
+                : "It stops appearing in the dropdown. You can re-enable it anytime.")
         }
     }
 
