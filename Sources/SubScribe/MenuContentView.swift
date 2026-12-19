@@ -155,6 +155,7 @@ struct MenuContentView: View {
 struct ProviderRow: View {
     let provider: ProviderState
     let store: UsageStore
+    @State private var pendingRemove = false
 
     private var statusSymbol: String? {
         switch provider.status {
@@ -166,8 +167,49 @@ struct ProviderRow: View {
     }
 
     var body: some View {
-        HStack(alignment: .center, spacing: 12) {
+        if pendingRemove {
+            removeConfirm
+        } else {
+            row
+        }
+    }
+
+    /// Inline confirmation shown after clicking the row's ✕: destructive
+    /// action, explicit second click, nothing can happen by accident.
+    private var removeConfirm: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Remove \(provider.name) from the dropdown?")
+                .font(.subheadline.weight(.semibold))
+            if Self.keySetupSpecs[Self.baseID(provider.id)] != nil {
+                Text("Its saved key stays in your Keychain; re-enable anytime in Manage Providers.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            } else {
+                Text("Re-enable anytime in Manage Providers.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            HStack {
+                Button("Remove", role: .destructive) {
+                    store.setEnabled(provider.id, false)
+                    pendingRemove = false
+                }
+                .controlSize(.small)
+                Button("Cancel") {
+                    pendingRemove = false
+                }
+                .controlSize(.small)
+                .keyboardShortcut(.cancelAction)
+            }
+        }
+        .padding(.vertical, 4)
+        .padding(.leading, 44)
+    }
+
+    private var row: some View {
+        HStack(alignment: .top, spacing: 12) {
             RingView(provider: provider)
+                .padding(.top, 6)
             VStack(alignment: .leading, spacing: 3) {
                 Text(provider.name)
                     .font(.subheadline.weight(.semibold))
@@ -224,6 +266,17 @@ struct ProviderRow: View {
                 }
             }
             Spacer(minLength: 0)
+            Button {
+                pendingRemove = true
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 9, weight: .semibold))
+                    .foregroundStyle(.tertiary)
+                    .padding(5)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help("Remove from dropdown")
         }
         .accessibilityElement(children: .combine)
     }
