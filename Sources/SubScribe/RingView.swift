@@ -75,6 +75,8 @@ struct RingView: View {
                 .interpolation(.high)
                 .frame(width: 17, height: 17)
         } else {
+            // No official glyph: generic white badge with the provider's
+            // initial (dark, so it reads on white in light and dark mode).
             ZStack {
                 Circle()
                     .fill(provider.badgeColor)
@@ -84,7 +86,7 @@ struct RingView: View {
                     context.draw(
                         Text(String(provider.name.prefix(1)))
                             .font(.system(size: 15, weight: .bold))
-                            .foregroundColor(.white),
+                            .foregroundColor(provider.letterColor),
                         at: center
                     )
                 }
@@ -95,31 +97,53 @@ struct RingView: View {
 }
 
 /// Official brand glyphs, bundled as SVG with their own colors baked in.
+/// Providers without one get no image (generic badge) — never another
+/// company's mark.
 enum ProviderLogoImage {
     private static var cache: [String: NSImage] = [:]
 
     static func image(for providerID: String) -> NSImage? {
-        let name = providerID == "claude" ? "claude" : (providerID == "zai" ? "zai" : "openai")
+        let base = String(providerID.split(separator: ".").first ?? Substring(providerID))
+        let name: String?
+        switch base {
+        case "claude": name = "claude"
+        case "zai": name = "zai"
+        case "codex": name = "openai"
+        default: name = nil
+        }
+        guard let name, let cached = load(name) else { return nil }
+        return cached
+    }
+
+    private static func load(_ name: String) -> NSImage? {
         if let cached = cache[name] { return cached }
         guard let url = Bundle.module.url(forResource: name, withExtension: "svg"),
               let image = NSImage(contentsOf: url)
         else { return nil }
-        cache[name] = image
+        Self.cache[name] = image
         return image
     }
 }
 
 extension ProviderState {
-    /// Anthropic clay #D97757 / Z.ai white badge / OpenAI dark-icon near-black #161616.
+    /// Anthropic clay #D97757 / Z.ai white badge / OpenAI dark-icon
+    /// near-black #161616 / everyone else generic white.
     var badgeColor: Color {
-        switch id {
+        switch String(id.split(separator: ".").first ?? Substring(id)) {
         case "claude":
             return Color(red: 0.851, green: 0.467, blue: 0.341)
         case "zai":
             return .white
-        default:
+        case "codex":
             return Color(red: 0.086, green: 0.086, blue: 0.086)
+        default:
+            return .white
         }
+    }
+
+    /// Initial color for the generic badge: dark on white, white on dark.
+    var letterColor: Color {
+        badgeColor == .white ? .primary : .white
     }
 }
 

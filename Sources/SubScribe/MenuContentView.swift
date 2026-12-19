@@ -75,6 +75,9 @@ struct MenuContentView: View {
                 Spacer()
                 Button("Manage Providers…") {
                     openWindow(id: "providers")
+                    // Menu-bar apps are background apps; without this the
+                    // window opens behind whatever is frontmost.
+                    NSApp.activate(ignoringOtherApps: true)
                 }
                 .buttonStyle(.borderless)
                 Button("Refresh") {
