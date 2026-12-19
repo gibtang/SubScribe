@@ -30,6 +30,13 @@ struct ProvidersSettingsView: View {
         .background(.ultraThinMaterial)
         .onAppear {
             Task { await store.refresh() }
+            // Belt and braces: the dropdown may still hold key status.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+                NSApp.activate(ignoringOtherApps: true)
+                NSApp.windows
+                    .first { $0.title == "Providers" }?
+                    .makeKeyAndOrderFront(nil)
+            }
         }
     }
 }

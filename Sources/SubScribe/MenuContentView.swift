@@ -75,9 +75,15 @@ struct MenuContentView: View {
                 Spacer()
                 Button("Manage Providers…") {
                     openWindow(id: "providers")
-                    // Menu-bar apps are background apps; without this the
-                    // window opens behind whatever is frontmost.
-                    NSApp.activate(ignoringOtherApps: true)
+                    // The dropdown is a non-activating panel that keeps key
+                    // status unless the new window explicitly takes it; a bare
+                    // activate() leaves this window layered underneath.
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+                        NSApp.activate(ignoringOtherApps: true)
+                        NSApp.windows
+                            .first { $0.title == "Providers" }?
+                            .makeKeyAndOrderFront(nil)
+                    }
                 }
                 .buttonStyle(.borderless)
                 Button("Refresh") {
