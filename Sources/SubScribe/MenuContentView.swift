@@ -6,6 +6,7 @@ struct MenuContentView: View {
     @ObservedObject var store: UsageStore
     @ObservedObject var licensing: LicensingService
     @Environment(\.openWindow) private var openWindow
+    @Environment(\.dismiss) private var dismissMenu
     @State private var launchOn = LaunchAtLogin.isEnabled
     @State private var launchError: String?
     @AppStorage("subscribe.welcome.dismissed") private var welcomeDismissed = false
@@ -74,10 +75,12 @@ struct MenuContentView: View {
                     .monospacedDigit()
                 Spacer()
                 Button("Manage Providers…") {
+                    // The dropdown is a system-level panel: it floats above
+                    // ALL normal windows no matter what we raise. Picking a
+                    // menu command must close the menu first — then the
+                    // window shows unobstructed.
+                    dismissMenu()
                     openWindow(id: "providers")
-                    // The dropdown is a non-activating panel that keeps key
-                    // status unless the new window explicitly takes it; a bare
-                    // activate() leaves this window layered underneath.
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
                         NSApp.activate(ignoringOtherApps: true)
                         NSApp.windows
