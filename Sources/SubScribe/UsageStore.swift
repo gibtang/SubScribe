@@ -75,8 +75,11 @@ final class UsageStore: ObservableObject {
                 list.append(source)
             }
         }
-        // Stored GPT accounts (captured CLI sign-ins).
-        for snapshot in CodexAccountStore.list() {
+        // Stored GPT accounts (captured CLI sign-ins). The live sign-in
+        // already has its own row; show a snapshot only while the CLI is
+        // signed in with a different account.
+        for snapshot in CodexAccountStore.list()
+        where !CodexAccountStore.isLiveAccount(snapshot.accountID) {
             list.append(CodexSnapshotUsageSource(snapshot: snapshot))
         }
         var map: [String: any ProviderSource] = [:]
