@@ -49,6 +49,36 @@ public enum APIKeyStore {
         list.removeAll { $0 == name }
         UserDefaults.standard.set(list, forKey: registryKey(providerID))
     }
+
+    /// Moves an instance's key and registry entry — used to auto-name a
+    /// placeholder once the key's identity is learned. No-op on any
+    /// mismatch (missing key, name collision, reserved "default").
+    public static func renameInstance(_ providerID: String, from: String, to: String) {
+        guard from != to,
+              !to.isEmpty, to != "default",
+              !instances(of: providerID).contains(to),
+              let key = load(providerID, instance: from)
+        else { return }
+        save(providerID, instance: to, key)
+        Keychain.delete(service: service(providerID, from))
+        var list = instances(of: providerID)
+        if let index = list.firstIndex(of: from) {
+            list[index] = to
+        } else {
+            list.append(to)
+        }
+        UserDefaults.standard.set(list, forKey: registryKey(providerID))
+    }
+
+    /// Lowercases and slugifies an auto-derived instance name (key label,
+    /// account login); keeps dots/ats/underscores so emails stay readable.
+    public static func slug(_ raw: String) -> String? {
+        let cleaned = raw.lowercased()
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .replacingOccurrences(of: " ", with: "-")
+        return cleaned.isEmpty ? nil : cleaned
+    }
+
 }
 
 /// OpenRouter credits: pay-as-you-go balance with an optional auto-recharge
@@ -69,6 +99,21 @@ public actor OpenRouterUsageSource: ProviderSource {
         throw ProviderError.signedOut
     }
 
+    /// The key's own label from the OpenRouter dashboard ("default" when it
+    /// was never named). Best-effort: any failure just means no auto-name.
+    public func keyLabel(key override: String? = nil) async -> String? {
+        let key = override ?? APIKeyStore.load("openrouter", instance: instance)
+        guard let key, !key.isEmpty else { return nil }
+        guard let resp = try? await SimpleHTTP.request(
+            method: "GET",
+            url: URL(string: "https://openrouter.ai/api/v1/key")!,
+            headers: ["Authorization": "Bearer \(key)", "Accept": "application/json"]
+        ), resp.status == 200,
+            let obj = try? JSONSerialization.jsonObject(with: resp.data) as? [String: Any]
+        else { return nil }
+        let data = (obj["data"] as? [String: Any]) ?? obj
+        return data["label"] as? String
+    }
     /// `key` override lets the setup flow validate a candidate before storing.
     public func fetchCredits(key override: String? = nil) async throws -> CreditBalance? {
         let key = override ?? APIKeyStore.load("openrouter", instance: instance)
@@ -100,6 +145,14 @@ public actor OpenRouterUsageSource: ProviderSource {
 /// DataForSEO funds: prepaid balance for API tasks. Credential is
 /// "login:password" (Basic auth), pasted by the user, stored via APIKeyStore.
 public actor DataForSEOUsageSource: ProviderSource {
+    /// No label API exists; the login half of the credential is the account
+    /// identity and the natural auto-name.
+    public static func loginName(ofCredential credential: String) -> String? {
+        guard let login = credential.split(separator: ":", maxSplits: 1).first,
+              !login.isEmpty
+        else { return nil }
+        return String(login)
+    }
     public let id: String
     public let name: String
     private let instance: String

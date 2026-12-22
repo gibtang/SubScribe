@@ -45,6 +45,18 @@ enum Keychain {
         return data
     }
 
+    /// Deletes the item (or its dev-file copy) if present.
+    static func delete(service: String) {
+        if SecretStore.fileBacked {
+            SecretStore.remove(service: service)
+            return
+        }
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+        ]
+        SecItemDelete(query as CFDictionary)
+    }
     private static func keychainWrite(service: String, data: Data) -> Bool {
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,

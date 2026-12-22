@@ -65,6 +65,14 @@ enum SecretStore {
         return load()[service] != nil
     }
 
+    static func remove(service: String) {
+        guard fileBacked else { return }
+        lock.lock(); defer { lock.unlock() }
+        var all = loadLocked()
+        all.removeValue(forKey: service)
+        saveLocked(all)
+    }
+
     static func services(prefix: String) -> [String] {
         guard fileBacked else { return [] }
         return load().keys.filter { $0.hasPrefix(prefix) }.sorted()

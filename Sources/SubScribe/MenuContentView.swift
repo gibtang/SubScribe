@@ -308,6 +308,9 @@ struct ProviderRow: View {
 struct KeySetupSpec {
     let placeholder: String
     let hint: String
+    /// True only when the API cannot reveal the account identity from the
+    /// key itself — only then is a manual (optional) name field shown.
+    var asksName: Bool = false
 }
 
 extension ProviderRow {
@@ -365,10 +368,19 @@ struct KeySetupView: View {
                         // working one.
                         do {
                             let base = ProviderRow.baseID(provider.id)
-                            try await Self.validate(base, key: trimmed)
+                            let derived = try await Self.validate(base, key: trimmed)
                             Self.persist(base, instance: instance, key: trimmed)
                             keyText = ""
-                            await store.refresh(id: provider.id)
+                            // Auto-name placeholder instances from the key's own
+                            // identity (dashboard label / account login).
+                            if instance.hasPrefix("account-"),
+                               let derived, let slug = APIKeyStore.slug(derived) {
+                                APIKeyStore.renameInstance(base, from: instance, to: slug)
+                                store.resync()
+                                await store.refresh(id: "\(base).\(slug)")
+                            } else {
+                                await store.refresh(id: provider.id)
+                            }
                         } catch let error as ProviderError {
                             validationError = error.displayMessage
                         } catch {
@@ -392,14 +404,22 @@ struct KeySetupView: View {
         }
     }
 
-    static func validate(_ providerID: String, key: String) async throws {
+    /// Validates a candidate key and returns its best identity for
+    /// auto-naming an account (nil = no usable name / single-account provider).
+    static func validate(_ providerID: String, key: String) async throws -> String? {
         switch providerID {
         case "zai":
             try await ZaiUsageSource().validate(key)
+            return nil
         case "openrouter":
             _ = try await OpenRouterUsageSource().fetchCredits(key: key)
+            let label = await OpenRouterUsageSource().keyLabel(key: key)
+            // Unnamed keys all report "default" — not a distinguishing name.
+            guard let label, !label.isEmpty, label != "default" else { return nil }
+            return label
         case "dataforseo":
             _ = try await DataForSEOUsageSource().fetchCredits(key: key)
+            return DataForSEOUsageSource.loginName(ofCredential: key)
         default:
             throw ProviderError.parse("unknown provider \(providerID)")
         }

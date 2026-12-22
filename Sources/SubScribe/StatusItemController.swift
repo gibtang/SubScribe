@@ -233,29 +233,27 @@ extension NSWindow {
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusItem: StatusItemController?
-    private var launchHiding: Any?
+    private var settingsSuppressor: Any?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         statusItem = StatusItemController(store: AppCore.store, licensing: AppCore.licensing)
-        // Launch-time activation (e.g. `open`, Finder) pops the Settings
-        // scene open; a menu-bar app shows nothing. Hide it while launching
-        // — the guard removes itself, so "Manage Providers…" works after.
-        launchHiding = NotificationCenter.default.addObserver(
-            forName: NSWindow.didBecomeKeyNotification, object: nil, queue: .main
-        ) { [weak self] note in
-            guard let window = note.object as? NSWindow,
-                  window.title == "SubScribe Settings" else { return }
-            window.orderOut(nil)
-            if let token = self?.launchHiding {
-                NotificationCenter.default.removeObserver(token)
-                self?.launchHiding = nil
-            }
+        // The Settings scene is a stub (EmptyView) kept only so SwiftUI
+        // keeps the process alive — but macOS raises it on every app
+        // activation (menu-icon click, `open`, Finder). It is never wanted:
+        // the real Providers window is a plain NSWindow titled "Providers".
+        // Order the stub out whenever it shows, forever.
+        settingsSuppressor = NotificationCenter.default.addObserver(
+            forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main
+        ) { _ in
+            // Next runloop hop: the stub has been raised by then.
+            DispatchQueue.main.async { Self.hideSettingsStub() }
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
-            if let token = self?.launchHiding {
-                NotificationCenter.default.removeObserver(token)
-                self?.launchHiding = nil
-            }
+    }
+
+    /// Orders out the empty Settings-scene stub window wherever it surfaced.
+    @MainActor private static func hideSettingsStub() {
+        for window in NSApp.windows where window.title == "SubScribe Settings" {
+            window.orderOut(nil)
         }
     }
 

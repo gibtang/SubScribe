@@ -268,26 +268,40 @@ struct ProviderSettingsRow: View {
                         .foregroundStyle(.secondary)
                 }
                 HStack(spacing: 6) {
-                    TextField("account name (e.g. company)", text: $newName)
-                        .textFieldStyle(.roundedBorder)
-                        .font(.caption)
-                        .focused($focused)
-                        .onSubmit(add)
+                    // Name field exists only for providers whose API can't
+                    // reveal the account identity from the key (see
+                    // KeySetupSpec.asksName). Otherwise "Add Account" alone;
+                    // the key names itself once pasted and validated.
+                    if ProviderRow.keySetupSpecs[baseID]?.asksName == true {
+                        TextField("account name — optional", text: $newName)
+                            .textFieldStyle(.roundedBorder)
+                            .font(.caption)
+                            .focused($focused)
+                            .onSubmit(add)
+                    }
                     Button("Add Account", action: add)
                         .buttonStyle(.borderless)
                         .font(.caption)
-                        .disabled(newName.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
             }
         }
 
         private func add() {
-            let name = newName.trimmingCharacters(in: .whitespacesAndNewlines)
+            let typed = newName.trimmingCharacters(in: .whitespacesAndNewlines)
                 .lowercased().replacingOccurrences(of: " ", with: "-")
-            guard !name.isEmpty, name != "default" else { return }
+            // Blank is fine: a placeholder is used until the pasted key
+            // reveals its identity (OpenRouter label / DataForSEO login).
+            let name = (typed.isEmpty || typed == "default") ? placeholderName() : typed
             APIKeyStore.addInstance(baseID, name)
             newName = ""
             store.resync()
+        }
+
+        private func placeholderName() -> String {
+            let taken = APIKeyStore.instances(of: baseID)
+            var n = taken.count + 2
+            while taken.contains("account-\(n)") { n += 1 }
+            return "account-\(n)"
         }
     }
 
