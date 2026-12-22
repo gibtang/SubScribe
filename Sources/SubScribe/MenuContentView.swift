@@ -5,8 +5,8 @@ import SubScribeCore
 struct MenuContentView: View {
     @ObservedObject var store: UsageStore
     @ObservedObject var licensing: LicensingService
-    @Environment(\.openWindow) private var openWindow
-    @Environment(\.dismiss) private var dismissMenu
+    @Environment(\.closeMenu) private var closeMenu
+    @Environment(\.openProviders) private var openProviders
     @State private var launchOn = LaunchAtLogin.isEnabled
     @State private var launchError: String?
     @AppStorage("subscribe.welcome.dismissed") private var welcomeDismissed = false
@@ -79,14 +79,8 @@ struct MenuContentView: View {
                     // ALL normal windows no matter what we raise. Picking a
                     // menu command must close the menu first — then the
                     // window shows unobstructed.
-                    dismissMenu()
-                    openWindow(id: "providers")
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
-                        NSApp.activate(ignoringOtherApps: true)
-                        NSApp.windows
-                            .first { $0.title == "Providers" }?
-                            .makeKeyAndOrderFront(nil)
-                    }
+                    closeMenu?()
+                    openProviders?()
                 }
                 .buttonStyle(.borderless)
                 Button("Refresh") {
