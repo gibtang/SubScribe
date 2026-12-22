@@ -9,7 +9,28 @@ enum KeychainError: Error, Sendable {
 enum Keychain {
     /// Reads the raw data of a login-keychain generic password item.
     /// Throws notFound (provider signed out) vs status (denied / inaccessible).
+    /// In development (SecretStore) reads come from the file; a first-ever
+    /// read falls through to the real Keychain once, then is cached.
     static func read(service: String) throws -> Data {
+        if let cached = SecretStore.cached(service: service) {
+            return cached
+        }
+        let data = try keychainRead(service: service)
+        SecretStore.cache(service: service, data: data)
+        return data
+    }
+
+    /// Updates the item's data in place; adds it if missing.
+    /// In development the item is (re)written to the file instead.
+    static func write(service: String, data: Data) -> Bool {
+        if SecretStore.fileBacked {
+            SecretStore.store(service: service, data: data)
+            return true
+        }
+        return keychainWrite(service: service, data: data)
+    }
+
+    private static func keychainRead(service: String) throws -> Data {
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
@@ -24,8 +45,7 @@ enum Keychain {
         return data
     }
 
-    /// Updates the item's data in place; adds it if missing.
-    static func write(service: String, data: Data) -> Bool {
+    private static func keychainWrite(service: String, data: Data) -> Bool {
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,

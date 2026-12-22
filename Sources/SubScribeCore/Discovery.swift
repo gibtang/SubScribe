@@ -17,8 +17,10 @@ public enum JWT {
 
 extension Keychain {
     /// Existence check via attributes only — copying no secret data, so macOS
-    /// never shows an access prompt. Safe for discovery scans.
+    /// never shows an access prompt. Safe for discovery scans. The dev file
+    /// store counts too, so discovery matches where credentials live.
     public static func exists(service: String) -> Bool {
+        if SecretStore.contains(service: service) { return true }
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
@@ -28,6 +30,7 @@ extension Keychain {
 
     /// Generic-password services with the given prefix, attributes only.
     public static func services(prefix: String) -> [String] {
+        var found = SecretStore.services(prefix: prefix)
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: prefix,
@@ -35,10 +38,13 @@ extension Keychain {
             kSecMatchLimit as String: 50,
         ]
         var item: CFTypeRef?
-        guard SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess,
-              let attrs = item as? [[String: Any]]
-        else { return [] }
-        return attrs.compactMap { $0[kSecAttrService as String] as? String }
+        if SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess,
+           let attrs = item as? [[String: Any]] {
+            for service in attrs.compactMap({ $0[kSecAttrService as String] as? String }) {
+                if !found.contains(service) { found.append(service) }
+            }
+        }
+        return found
     }
 }
 
